@@ -10,6 +10,8 @@ from app.backend.core.config import settings
 from app.backend.db import Base
 from app.backend.models.user import User
 from app.backend.models.project import Project, ProjectMember
+from app.backend.models.version import Version
+from app.backend.models.bug import Bug
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

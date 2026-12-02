@@ -12,6 +12,8 @@ from sqlalchemy.orm import aliased
 from app.backend.core.dependencies import get_current_user, get_project_member
 from app.backend.schemas.project import ProjectDetail
 from app.backend.schemas.member import MemberOut
+from app.backend.models.bug import Bug, BugStatus
+
 router = APIRouter(prefix="/projects", tags=['projects'])
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
@@ -37,6 +39,12 @@ async def list_projects(user: User = Depends(get_current_user),
     members_count = (
         select(func.count(other_members.id))
         .where(other_members.project_id == Project.id)
+        .scalar_subquery()
+    )
+
+    open_bugs_count = (
+        select(func.count(Bug.id))
+        .where(Bug.project_id == Project.id, Bug.status != BugStatus.closed)
         .scalar_subquery()
     )
 

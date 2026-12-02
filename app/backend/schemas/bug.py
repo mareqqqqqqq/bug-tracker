@@ -1,0 +1,91 @@
+from datetime import date, datetime
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from app.backend.models.bug import BugPriority, BugStatus
+
+
+class UserShort(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class VersionShort(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class BugCreate(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = Field(
+        default="", validate_default=True
+    )
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10000)] = Field(
+        default="", validate_default=True
+    )
+    version_id: int | None = Field(default=None, validate_default=True)
+    priority: BugPriority | None = Field(default=None, validate_default=True)
+    deadline: date | None = None
+
+    @field_validator("title", "description")
+    @classmethod
+    def required_text(cls, value: str) -> str:
+        if not value:
+            raise ValueError("Обязательное поле")
+        if "\x00" in value:
+            raise ValueError("Недопустимый символ")
+        return value
+
+    @field_validator("version_id")
+    @classmethod
+    def required_version(cls, value: int | None) -> int | None:
+        if value is None:
+            raise ValueError("Выберите версию")
+        return value
+
+    @field_validator("priority")
+    @classmethod
+    def required_priority(cls, value: BugPriority | None) -> BugPriority | None:
+        if value is None:
+            raise ValueError("Выберите приоритет")
+        return value
+
+    @field_validator("deadline")
+    @classmethod
+    def deadline_not_in_past(cls, value: date | None) -> date | None:
+        if value is not None and value < date.today():
+            raise ValueError("Дедлайн в прошлом")
+        return value
+
+
+class BugListItem(BaseModel):
+    id: int
+    number: int
+    title: str
+    status: BugStatus
+    priority: BugPriority
+    assignee: UserShort | None
+    deadline: date | None
+    created_at: datetime
+
+
+class BugCard(BaseModel):
+    id: int
+    number: int
+    title: str
+    description: str
+    status: BugStatus
+    priority: BugPriority
+    assignee: UserShort | None
+    author: UserShort
+    version: VersionShort
+    deadline: date | None
+    fix_url: str | None
+    fix_description: str | None
+    attachments: list[dict] = []
+    created_at: datetime
+    updated_at: datetime
