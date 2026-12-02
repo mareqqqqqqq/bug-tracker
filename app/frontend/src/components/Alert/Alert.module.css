@@ -14,3 +14,21 @@
 .message {
   color: var(--neutral-900);
 }
+
+.success {
+  background: var(--success-50);
+  border: 1px solid var(--success-600);
+  color: var(--success-600);
+}
+
+.close {
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--neutral-900);
+  cursor: pointer;
+}
