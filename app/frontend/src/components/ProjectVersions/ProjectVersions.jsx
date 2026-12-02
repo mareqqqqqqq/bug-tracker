@@ -109,8 +109,20 @@ function VersionsContent({ projectId, isLead }) {
       setErrors({ form: 'Недостаточно прав' });
       return;
     }
+    const validationErrors = {};
+
     if (!name.trim()) {
-      setErrors({ name: 'Укажите название версии' });
+      validationErrors.name = 'Укажите название версии';
+    } else if (name.trim().length > 50) {
+      validationErrors.name = 'Не длиннее 50 символов';
+    }
+
+    if (!releasedAt) {
+      validationErrors.released_at = 'Укажите дату выпуска';
+    }
+
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
       return;
     }
 
@@ -129,7 +141,7 @@ function VersionsContent({ projectId, isLead }) {
         signal: controller.signal,
         body: JSON.stringify({
           name: name.trim(),
-          released_at: releasedAt || null,
+          released_at: releasedAt,
         }),
       });
 
@@ -275,7 +287,8 @@ function VersionsContent({ projectId, isLead }) {
 
                 <div className={styles.dateField}>
                   <Input
-                    label="Дата выпуска"
+                    label="Дата выпуска *"
+                    aria-required="true"
                     type="date"
                     value={releasedAt}
                     onChange={(event) => setReleasedAt(event.target.value)}
