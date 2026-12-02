@@ -7,6 +7,7 @@ import styles from './ProjectPage.module.css';
 import Alert from '../components/Alert/Alert.jsx';
 import Input from '../components/Input/Input.jsx';
 import Select from '../components/Select/Select.jsx';
+import ProjectVersions from '../components/ProjectVersions/ProjectVersions.jsx';
 
 const roleOptions = [
   { value: 'developer', label: 'Разработчик' },
@@ -245,6 +246,7 @@ function ProjectPage() {
           </form>
         )}
       </section>
+      <ProjectVersions projectId={projectId} isLead={isLead} />
     </main>
   );
 }
