@@ -1,0 +1,83 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sectionTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.card {
+  overflow-x: auto;
+  background: var(--neutral-0);
+  border: 1px solid var(--neutral-200);
+  border-radius: 8px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 10px 12px;
+  text-align: left;
+  font-weight: 400;
+  color: var(--neutral-700);
+  background: var(--neutral-100);
+}
+
+.table td {
+  padding: 10px 12px;
+  border-top: 1px solid var(--neutral-200);
+  overflow-wrap: anywhere;
+}
+
+.table th:last-child,
+.table td:last-child {
+  width: 168px;
+  white-space: nowrap;
+}
+
+.added td {
+  background: var(--neutral-50);
+}
+
+.message {
+  margin: 0;
+  color: var(--neutral-500);
+}
+
+.addForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  background: var(--neutral-0);
+  border: 1px solid var(--neutral-200);
+  border-radius: 12px;
+}
+
+.addRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.nameField {
+  flex: 1;
+  min-width: 0;
+}
+
+.dateField {
+  width: 220px;
+  min-width: 0;
+}
+
+.addButton {
+  padding-top: 26px;
+}
