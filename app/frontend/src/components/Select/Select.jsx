@@ -15,9 +15,11 @@ function Select({ label, error, placeholder, options, value, ...rest }) {
           value={value}
           {...rest}
         >
-          <option value="" disabled>
-            {placeholder}
-          </option>
+          {placeholder && (
+            <option value="" disabled>
+              {placeholder}
+            </option>
+          )}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
