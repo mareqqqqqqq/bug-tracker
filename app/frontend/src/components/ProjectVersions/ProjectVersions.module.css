@@ -44,7 +44,7 @@
 }
 
 .added td {
-  background: var(--neutral-50);
+  background: var(--accent-50);
 }
 
 .message {

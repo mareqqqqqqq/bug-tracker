@@ -287,8 +287,7 @@ function VersionsContent({ projectId, isLead }) {
 
                 <div className={styles.dateField}>
                   <Input
-                    label="Дата выпуска *"
-                    aria-required="true"
+                    label="Дата выпуска"
                     type="date"
                     value={releasedAt}
                     onChange={(event) => setReleasedAt(event.target.value)}
