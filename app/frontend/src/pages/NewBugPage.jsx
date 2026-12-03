@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router';
 import Alert from '../components/Alert/Alert.jsx';
 import Breadcrumbs from '../components/Breadcrumbs/Breadcrumbs.jsx';
@@ -32,6 +32,7 @@ function getToday() {
 function NewBugForm({ projectId }) {
   const navigate = useNavigate();
   const { setRole } = useOutletContext();
+  const requestController = useRef(null);
 
   const [project, setProject] = useState(null);
   const [versions, setVersions] = useState([]);
@@ -45,9 +46,12 @@ function NewBugForm({ projectId }) {
   const [deadline, setDeadline] = useState('');
   const [files, setFiles] = useState([]);
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
+    requestController.current = controller;
 
     async function loadPage() {
       try {
@@ -161,8 +165,20 @@ function NewBugForm({ projectId }) {
     return () => setRole(null);
   }, [project, setRole]);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+
+    if (submitting) {
+      return;
+    }
+
+    setErrors({});
+    setFormError('');
+
+    if (project?.my_role !== 'tester' && project?.my_role !== 'lead') {
+      setFormError('Недостаточно прав');
+      return;
+    }
 
     const nextErrors = {};
 
@@ -186,7 +202,155 @@ function NewBugForm({ projectId }) {
       nextErrors.deadline = 'Дедлайн в прошлом';
     }
 
-    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    const controller = requestController.current;
+
+    if (!controller || controller.signal.aborted) {
+      return;
+    }
+
+    const selectedFiles = [...files];
+    setSubmitting(true);
+
+    try {
+      const response = await fetch(`/api/v1/projects/${projectId}/bugs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim(),
+          version_id: versionId ? Number(versionId) : null,
+          priority: priority || null,
+          deadline: deadline || null,
+        }),
+      });
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      if (response.status === 401) {
+        navigate('/login', { replace: true });
+        return;
+      }
+
+      if (response.status >= 500) {
+        setFormError('Ошибка на сервере, попробуйте позже');
+        return;
+      }
+
+      if (response.status === 403) {
+        setFormError('Недостаточно прав');
+        return;
+      }
+
+      if (response.status === 404) {
+        setFormError('Проект не найден или у вас нет к нему доступа');
+        return;
+      }
+
+      if (response.status === 422) {
+        const data = await response.json();
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        const fieldErrors = {};
+        const knownFields = [
+          'title',
+          'description',
+          'version_id',
+          'priority',
+          'deadline',
+        ];
+
+        const details = Array.isArray(data.detail) ? data.detail : [];
+
+        for (const item of details) {
+          const field = item.loc?.[1];
+
+          if (!knownFields.includes(field)) {
+            continue;
+          }
+
+          if (field === 'version_id') {
+            fieldErrors[field] = 'Выберите версию';
+          } else if (field === 'priority') {
+            fieldErrors[field] = 'Выберите приоритет';
+          } else if (item.type === 'value_error') {
+            fieldErrors[field] = item.msg.replace(/^Value error, /, '');
+          } else {
+            fieldErrors[field] = 'Обязательное поле';
+          }
+        }
+
+        if (Object.keys(fieldErrors).length > 0) {
+          setErrors(fieldErrors);
+        } else {
+          setFormError('Проверьте введённые данные');
+        }
+
+        return;
+      }
+
+      if (response.status !== 201) {
+        setFormError('Не удалось создать баг');
+        return;
+      }
+
+      const bug = await response.json();
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      for (const file of selectedFiles) {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+          await fetch(
+            `/api/v1/projects/${projectId}/bugs/${bug.id}/attachments`,
+            {
+              method: 'POST',
+              body: formData,
+              signal: controller.signal,
+            },
+          );
+        } catch {
+          if (controller.signal.aborted) {
+            return;
+          }
+        }
+
+        if (controller.signal.aborted) {
+          return;
+        }
+      }
+
+      navigate(`/projects/${projectId}/bugs`, {
+        state: {
+          createdBug: {
+            id: bug.id,
+            number: bug.number,
+          },
+        },
+      });
+    } catch {
+      if (!controller.signal.aborted) {
+        setFormError('Сервер недоступен, попробуйте позже');
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setSubmitting(false);
+      }
+    }
   }
 
   if (loading) {
@@ -239,6 +403,8 @@ function NewBugForm({ projectId }) {
             Поля со звездочкой обязательны
           </p>
 
+          {formError && <Alert title={formError} />}
+
           {Object.keys(errors).length > 0 && (
             <Alert title="Не заполнены все поля.">
               Заполните отмеченные поля и нажмите «Создать» еще раз
@@ -254,6 +420,7 @@ function NewBugForm({ projectId }) {
               error={errors.title}
               maxLength={200}
               aria-required="true"
+              disabled={submitting}
             />
 
             <Textarea
@@ -264,6 +431,7 @@ function NewBugForm({ projectId }) {
               error={errors.description}
               maxLength={10000}
               aria-required="true"
+              disabled={submitting}
             />
 
             <div className={styles.row}>
@@ -276,6 +444,7 @@ function NewBugForm({ projectId }) {
                   onChange={(event) => setVersionId(event.target.value)}
                   error={errors.version_id}
                   aria-required="true"
+                  disabled={submitting}
                 />
 
                 {versions.length === 0 && (
@@ -293,6 +462,7 @@ function NewBugForm({ projectId }) {
                 onChange={(event) => setPriority(event.target.value)}
                 error={errors.priority}
                 aria-required="true"
+                disabled={submitting}
               />
 
               <Input
@@ -302,17 +472,24 @@ function NewBugForm({ projectId }) {
                 value={deadline}
                 onChange={(event) => setDeadline(event.target.value)}
                 error={errors.deadline}
+                disabled={submitting}
               />
             </div>
 
             <FileUpload
               label="Вложения (логи, скриншоты)"
               files={files}
-              onChange={setFiles}
+              onChange={(nextFiles) => {
+                if (!submitting) {
+                  setFiles(nextFiles);
+                }
+              }}
             />
 
             <div className={styles.actions}>
-              <Button type="submit">Создать</Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? 'Создание…' : 'Создать'}
+              </Button>
             </div>
           </form>
         </>
