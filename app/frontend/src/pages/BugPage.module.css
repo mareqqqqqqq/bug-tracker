@@ -70,3 +70,54 @@
 .muted {
   color: var(--neutral-500);
 }
+
+.comments,
+.commentList {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.commentList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.commentAvatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--neutral-200);
+}
+
+.commentBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.commentHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+
+.commentDate {
+  color: var(--neutral-500);
+}
+
+.commentText {
+  margin: 0;
+  color: var(--neutral-700);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

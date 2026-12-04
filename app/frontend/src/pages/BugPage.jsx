@@ -4,7 +4,7 @@ import Alert from '../components/Alert/Alert.jsx';
 import Badge from '../components/Badge/Badge.jsx';
 import Breadcrumbs from '../components/Breadcrumbs/Breadcrumbs.jsx';
 import FileChip from '../components/FileChip/FileChip.jsx';
-import { formatDate } from '../utils/formatDate.js';
+import { formatDate, formatDateTime } from '../utils/formatDate.js';
 import styles from './BugPage.module.css';
 
 function InfoRow({ label, children }) {
@@ -20,7 +20,7 @@ function BugPage() {
   const { projectId, bugId } = useParams();
   const { setRole } = useOutletContext();
   const [result, setResult] = useState(null);
-
+  const [commentsResult, setCommentsResult] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -75,6 +75,36 @@ function BugPage() {
     return () => controller.abort();
   }, [projectId, bugId]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadComments() {
+      try {
+        const response = await fetch(
+          `/api/v1/projects/${projectId}/bugs/${bugId}/comments`,
+          { signal: controller.signal },
+        );
+
+        if (!response.ok) {
+          setCommentsResult({ projectId, bugId, error: true });
+          return;
+        }
+
+        const comments = await response.json();
+        setCommentsResult({ projectId, bugId, comments });
+      } catch {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setCommentsResult({ projectId, bugId, error: true });
+      }
+    }
+
+    loadComments();
+    return () => controller.abort();
+  }, [projectId, bugId]);
+
   const current =
     result?.projectId === projectId && result?.bugId === bugId ? result : null;
   const role = current?.project?.my_role;
@@ -100,6 +130,13 @@ function BugPage() {
   }
 
   const { project, bug } = current;
+
+  const currentComments =
+    commentsResult?.projectId === projectId && commentsResult.bugId === bugId
+      ? commentsResult
+      : null;
+
+  const comments = currentComments?.comments;
 
   return (
     <main className={styles.page}>
@@ -141,6 +178,41 @@ function BugPage() {
               </section>
             )}
           </div>
+          <section className={styles.comments}>
+            <h2>Комментарии{comments ? ` (${comments.length})` : ''}</h2>
+
+            {currentComments?.error && (
+              <Alert title="Не удалось загрузить комментарии" />
+            )}
+
+            {comments && comments.length > 0 && (
+              <ul className={styles.commentList}>
+                {comments.map((comment) => (
+                  <li key={comment.id} className={styles.comment}>
+                    <span className={styles.commentAvatar} aria-hidden="true" />
+
+                    <div className={styles.commentBody}>
+                      <div className={styles.commentHeader}>
+                        <span className="text-m-med">
+                          {comment.author.name}
+                        </span>
+                        <time
+                          className={`${styles.commentDate} text-s`}
+                          dateTime={comment.created_at}
+                        >
+                          {formatDateTime(comment.created_at)}
+                        </time>
+                      </div>
+
+                      <p className={`${styles.commentText} text-m`}>
+                        {comment.text}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
 
         <aside className={styles.sidebar}>
