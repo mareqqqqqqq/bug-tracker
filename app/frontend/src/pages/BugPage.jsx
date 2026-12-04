@@ -6,6 +6,8 @@ import Breadcrumbs from '../components/Breadcrumbs/Breadcrumbs.jsx';
 import FileChip from '../components/FileChip/FileChip.jsx';
 import { formatDate, formatDateTime } from '../utils/formatDate.js';
 import styles from './BugPage.module.css';
+import Button from '../components/Button/Button.jsx';
+import Textarea from '../components/Textarea/Textarea.jsx';
 
 function InfoRow({ label, children }) {
   return (
@@ -21,6 +23,7 @@ function BugPage() {
   const { setRole } = useOutletContext();
   const [result, setResult] = useState(null);
   const [commentsResult, setCommentsResult] = useState(null);
+  const [commentForm, setCommentForm] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -138,6 +141,119 @@ function BugPage() {
 
   const comments = currentComments?.comments;
 
+  const form =
+    commentForm?.projectId === projectId && commentForm.bugId === bugId
+      ? commentForm
+      : null;
+
+  function openCommentForm() {
+    setCommentForm({
+      projectId,
+      bugId,
+      text: '',
+      fieldError: '',
+      submitError: '',
+      sending: false,
+    });
+  }
+
+  function updateForm(changes) {
+    setCommentForm((previous) => {
+      if (previous?.projectId !== projectId || previous.bugId !== bugId) {
+        return previous;
+      }
+
+      return { ...previous, ...changes };
+    });
+  }
+
+  async function submitComment(event) {
+    event.preventDefault();
+
+    if (!form || form.sending) {
+      return;
+    }
+
+    const text = form.text.trim();
+
+    if (!text) {
+      updateForm({ fieldError: 'Обязательное поле', submitError: '' });
+      return;
+    }
+
+    updateForm({ sending: true, fieldError: '', submitError: '' });
+
+    try {
+      const response = await fetch(
+        `/api/v1/projects/${projectId}/bugs/${bugId}/comments`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        },
+      );
+
+      if (response.status === 201) {
+        const comment = await response.json();
+
+        setCommentsResult((previous) => {
+          if (
+            previous?.projectId !== projectId ||
+            previous.bugId !== bugId ||
+            !previous.comments
+          ) {
+            return previous;
+          }
+
+          return {
+            ...previous,
+            comments: [...previous.comments, comment],
+          };
+        });
+
+        setCommentForm((previous) =>
+          previous?.projectId === projectId && previous.bugId === bugId
+            ? null
+            : previous,
+        );
+        return;
+      }
+
+      if (response.status === 422) {
+        const data = await response.json();
+        const item = Array.isArray(data.detail)
+          ? data.detail.find((error) => error.loc?.[1] === 'text')
+          : null;
+
+        if (item) {
+          const fieldError =
+            item.type === 'value_error'
+              ? item.msg.replace('Value error, ', '')
+              : 'Обязательное поле';
+
+          updateForm({ fieldError });
+        } else {
+          updateForm({ submitError: 'Проверьте введённые данные' });
+        }
+        return;
+      }
+
+      let submitError = 'Не удалось отправить комментарий';
+
+      if (response.status >= 500) {
+        submitError = 'Ошибка на сервере, попробуйте позже';
+      } else if (response.status === 403) {
+        submitError = 'Недостаточно прав';
+      }
+
+      updateForm({ submitError });
+    } catch {
+      updateForm({ submitError: 'Сервер недоступен, попробуйте позже' });
+    } finally {
+      updateForm({ sending: false });
+    }
+  }
+
   return (
     <main className={styles.page}>
       <Breadcrumbs
@@ -212,6 +328,44 @@ function BugPage() {
                 ))}
               </ul>
             )}
+            {comments &&
+              (form ? (
+                <>
+                  {form.submitError && <Alert title={form.submitError} />}
+
+                  <form className={styles.commentForm} onSubmit={submitComment}>
+                    <Textarea
+                      label="Новый комментарий *"
+                      placeholder="Текст комментария"
+                      value={form.text}
+                      onChange={(event) =>
+                        updateForm({
+                          text: event.target.value,
+                          fieldError: '',
+                        })
+                      }
+                      error={form.fieldError}
+                      disabled={form.sending}
+                    />
+
+                    <div className={styles.commentActions}>
+                      <Button type="submit" disabled={form.sending}>
+                        Отправить
+                      </Button>
+                    </div>
+                  </form>
+                </>
+              ) : (
+                <div className={styles.commentActions}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={openCommentForm}
+                  >
+                    Добавить комментарий
+                  </Button>
+                </div>
+              ))}
           </section>
         </div>
 

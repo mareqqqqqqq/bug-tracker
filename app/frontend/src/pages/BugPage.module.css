@@ -121,3 +121,23 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.commentForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--neutral-200);
+  border-radius: 12px;
+  background: var(--neutral-0);
+}
+
+.commentForm textarea {
+  min-height: 120px;
+  box-sizing: border-box;
+}
+
+.commentActions {
+  display: flex;
+  justify-content: flex-start;
+}
