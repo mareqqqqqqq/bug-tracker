@@ -4,7 +4,7 @@
   gap: 24px;
   max-width: 960px;
   margin: 0 auto;
-  padding: 48px 0;
+  padding: 32px 0 48px;
 }
 
 .layout {
@@ -130,11 +130,6 @@
   border: 1px solid var(--neutral-200);
   border-radius: 12px;
   background: var(--neutral-0);
-}
-
-.commentForm textarea {
-  min-height: 120px;
-  box-sizing: border-box;
 }
 
 .commentActions {
