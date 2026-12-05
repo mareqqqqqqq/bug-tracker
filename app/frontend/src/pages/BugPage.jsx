@@ -8,6 +8,7 @@ import FileChip from '../components/FileChip/FileChip.jsx';
 import Textarea from '../components/Textarea/Textarea.jsx';
 import { formatDate, formatDateTime } from '../utils/formatDate.js';
 import styles from './BugPage.module.css';
+import Input from '../components/Input/Input.jsx';
 
 function InfoRow({ label, children }) {
   return (
@@ -27,6 +28,11 @@ function BugPage() {
   const [pageError, setPageError] = useState('');
   const [taking, setTaking] = useState(false);
   const [takeError, setTakeError] = useState('');
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [fixUrl, setFixUrl] = useState('');
+  const [fixDescription, setFixDescription] = useState('');
+  const [reviewErrors, setReviewErrors] = useState({});
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   const [comments, setComments] = useState(null);
   const [commentsError, setCommentsError] = useState('');
@@ -45,6 +51,11 @@ function BugPage() {
       setProject(null);
       setBug(null);
       setTaking(false);
+      setShowReviewForm(false);
+      setFixUrl('');
+      setFixDescription('');
+      setReviewErrors({});
+      setSubmittingReview(false);
       setTakeError('');
       setPageError('');
 
@@ -201,6 +212,121 @@ function BugPage() {
     }
   }
 
+  async function submitForReview(event) {
+    event.preventDefault();
+
+    if (submittingReview) {
+      return;
+    }
+
+    const form = event.currentTarget;
+    const url = fixUrl.trim();
+    const description = fixDescription.trim();
+    const errors = {};
+
+    if (!url) {
+      errors.fix_url = 'Обязательное поле';
+    } else if (!url.startsWith('https://')) {
+      errors.fix_url = 'Ссылка должна начинаться с https://';
+    }
+
+    if (!description) {
+      errors.fix_description = 'Обязательное поле';
+    }
+
+    setReviewErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setSubmittingReview(true);
+
+    try {
+      const response = await fetch(
+        `/api/v1/projects/${projectId}/bugs/${bugId}/submit`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fix_url: url,
+            fix_description: description,
+          }),
+        },
+      );
+
+      if (!form.isConnected) {
+        return;
+      }
+
+      if (response.status === 200) {
+        const updatedBug = await response.json();
+
+        if (form.isConnected) {
+          setBug(updatedBug);
+          setShowReviewForm(false);
+          setFixUrl('');
+          setFixDescription('');
+        }
+        return;
+      }
+
+      if (response.status === 422) {
+        const data = await response.json();
+
+        if (!form.isConnected) {
+          return;
+        }
+
+        const fieldErrors = {};
+        const details = Array.isArray(data.detail) ? data.detail : [];
+
+        for (const item of details) {
+          const field = item.loc?.[1];
+
+          if (field === 'fix_url' || field === 'fix_description') {
+            fieldErrors[field] =
+              item.type === 'value_error'
+                ? item.msg.replace('Value error, ', '')
+                : 'Обязательное поле';
+          }
+        }
+
+        if (Object.keys(fieldErrors).length === 0) {
+          fieldErrors.form = 'Проверьте введённые данные';
+        }
+
+        setReviewErrors(fieldErrors);
+        return;
+      }
+
+      if (response.status === 409) {
+        const data = await response.json();
+
+        if (form.isConnected) {
+          setReviewErrors({ form: data.detail });
+        }
+        return;
+      }
+
+      if (response.status === 403) {
+        setReviewErrors({ form: 'Недостаточно прав' });
+      } else if (response.status >= 500) {
+        setReviewErrors({ form: 'Ошибка на сервере, попробуйте позже' });
+      } else {
+        setReviewErrors({ form: 'Не удалось отправить баг на проверку' });
+      }
+    } catch {
+      if (form.isConnected) {
+        setReviewErrors({ form: 'Сервер недоступен, попробуйте позже' });
+      }
+    } finally {
+      if (form.isConnected) {
+        setSubmittingReview(false);
+      }
+    }
+  }
+
   async function submitComment(event) {
     event.preventDefault();
 
@@ -303,7 +429,7 @@ function BugPage() {
   const canTake =
     project.my_role === 'developer' &&
     (bug.status === 'new' || (bug.status === 'returned' && isAssignee));
-
+  const canSubmit = bug.status === 'in_progress' && isAssignee;
   return (
     <main className={styles.page}>
       <Breadcrumbs
@@ -346,6 +472,40 @@ function BugPage() {
               </section>
             )}
           </div>
+
+          {canSubmit && showReviewForm && (
+            <>
+              {reviewErrors.form && <Alert title={reviewErrors.form} />}
+
+              <form className={styles.reviewForm} onSubmit={submitForReview}>
+                <h2 className="text-h3">Отправить на проверку</h2>
+
+                <Input
+                  label="Ссылка на исправление *"
+                  placeholder="https://github.com/..."
+                  value={fixUrl}
+                  onChange={(event) => setFixUrl(event.target.value)}
+                  error={reviewErrors.fix_url}
+                  disabled={submittingReview}
+                />
+
+                <Textarea
+                  label="Что исправлено *"
+                  placeholder="Что и как исправлено"
+                  value={fixDescription}
+                  onChange={(event) => setFixDescription(event.target.value)}
+                  error={reviewErrors.fix_description}
+                  disabled={submittingReview}
+                />
+
+                <div className={styles.commentActions}>
+                  <Button type="submit" disabled={submittingReview}>
+                    Отправить
+                  </Button>
+                </div>
+              </form>
+            </>
+          )}
 
           <section className={styles.comments}>
             <h2>Комментарии{comments ? ` (${comments.length})` : ''}</h2>
@@ -417,11 +577,23 @@ function BugPage() {
         </div>
 
         <aside className={styles.sidebar}>
-          {canTake && (
+          {(canTake || canSubmit) && (
             <div className={styles.sidebarActions}>
-              <Button type="button" onClick={takeBug} disabled={taking}>
-                Взять в работу
-              </Button>
+              {canTake && (
+                <Button type="button" onClick={takeBug} disabled={taking}>
+                  Взять в работу
+                </Button>
+              )}
+
+              {canSubmit && (
+                <Button
+                  type="button"
+                  onClick={() => setShowReviewForm(true)}
+                  disabled={showReviewForm}
+                >
+                  Отправить на проверку
+                </Button>
+              )}
             </div>
           )}
           <InfoRow label="Статус">
