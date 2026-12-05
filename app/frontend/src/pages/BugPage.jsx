@@ -20,11 +20,13 @@ function InfoRow({ label, children }) {
 
 function BugPage() {
   const { projectId, bugId } = useParams();
-  const { setRole } = useOutletContext();
+  const { user, setRole } = useOutletContext();
 
   const [project, setProject] = useState(null);
   const [bug, setBug] = useState(null);
   const [pageError, setPageError] = useState('');
+  const [taking, setTaking] = useState(false);
+  const [takeError, setTakeError] = useState('');
 
   const [comments, setComments] = useState(null);
   const [commentsError, setCommentsError] = useState('');
@@ -42,6 +44,8 @@ function BugPage() {
     async function loadPage() {
       setProject(null);
       setBug(null);
+      setTaking(false);
+      setTakeError('');
       setPageError('');
 
       try {
@@ -141,6 +145,62 @@ function BugPage() {
     return () => setRole(null);
   }, [project, setRole]);
 
+  async function takeBug(event) {
+    if (taking) {
+      return;
+    }
+
+    const button = event.currentTarget;
+
+    setTaking(true);
+    setTakeError('');
+
+    try {
+      const response = await fetch(
+        `/api/v1/projects/${projectId}/bugs/${bugId}/take`,
+        { method: 'POST' },
+      );
+
+      if (!button.isConnected) {
+        return;
+      }
+
+      if (response.status === 200) {
+        const updatedBug = await response.json();
+
+        if (button.isConnected) {
+          setBug(updatedBug);
+        }
+        return;
+      }
+
+      if (response.status === 409) {
+        const data = await response.json();
+
+        if (button.isConnected) {
+          setTakeError(data.detail);
+        }
+        return;
+      }
+
+      if (response.status === 403) {
+        setTakeError('Недостаточно прав');
+      } else if (response.status >= 500) {
+        setTakeError('Ошибка на сервере, попробуйте позже');
+      } else {
+        setTakeError('Не удалось взять баг в работу');
+      }
+    } catch {
+      if (button.isConnected) {
+        setTakeError('Сервер недоступен, попробуйте позже');
+      }
+    } finally {
+      if (button.isConnected) {
+        setTaking(false);
+      }
+    }
+  }
+
   async function submitComment(event) {
     event.preventDefault();
 
@@ -239,6 +299,11 @@ function BugPage() {
     return null;
   }
 
+  const isAssignee = bug.assignee?.id === user.id;
+  const canTake =
+    project.my_role === 'developer' &&
+    (bug.status === 'new' || (bug.status === 'returned' && isAssignee));
+
   return (
     <main className={styles.page}>
       <Breadcrumbs
@@ -255,6 +320,7 @@ function BugPage() {
           <h1>
             #{bug.number} {bug.title}
           </h1>
+          {takeError && <Alert title={takeError} />}
 
           <div className={styles.card}>
             <section className={styles.section}>
@@ -351,6 +417,13 @@ function BugPage() {
         </div>
 
         <aside className={styles.sidebar}>
+          {canTake && (
+            <div className={styles.sidebarActions}>
+              <Button type="button" onClick={takeBug} disabled={taking}>
+                Взять в работу
+              </Button>
+            </div>
+          )}
           <InfoRow label="Статус">
             <Badge kind="status" value={bug.status} />
           </InfoRow>
@@ -361,7 +434,10 @@ function BugPage() {
 
           <InfoRow label="Ответственный">
             {bug.assignee ? (
-              <span className="text-m">{bug.assignee.name}</span>
+              <span className="text-m">
+                {bug.assignee.name}
+                {isAssignee && ' (вы)'}
+              </span>
             ) : (
               <span className={`${styles.muted} text-m`}>Не назначен</span>
             )}

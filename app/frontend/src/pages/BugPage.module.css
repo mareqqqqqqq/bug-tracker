@@ -136,3 +136,9 @@
   display: flex;
   justify-content: flex-start;
 }
+
+.sidebarActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
