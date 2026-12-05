@@ -473,6 +473,29 @@ function BugPage() {
             )}
           </div>
 
+          {bug.fix_url && (
+            <section className={styles.card}>
+              <div className={styles.section}>
+                <h2 className="text-h3">Исправление</h2>
+
+                <a
+                  className={`${styles.fixLink} text-m`}
+                  href={bug.fix_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {bug.fix_url}
+                </a>
+
+                {bug.fix_description && (
+                  <p className={`${styles.description} text-m`}>
+                    {bug.fix_description}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
           {canSubmit && showReviewForm && (
             <>
               {reviewErrors.form && <Alert title={reviewErrors.form} />}
