@@ -3,11 +3,12 @@ import { useOutletContext, useParams } from 'react-router';
 import Alert from '../components/Alert/Alert.jsx';
 import Badge from '../components/Badge/Badge.jsx';
 import Breadcrumbs from '../components/Breadcrumbs/Breadcrumbs.jsx';
+import Button from '../components/Button/Button.jsx';
 import FileChip from '../components/FileChip/FileChip.jsx';
+import Textarea from '../components/Textarea/Textarea.jsx';
 import { formatDate, formatDateTime } from '../utils/formatDate.js';
 import styles from './BugPage.module.css';
-import Button from '../components/Button/Button.jsx';
-import Textarea from '../components/Textarea/Textarea.jsx';
+import Input from '../components/Input/Input.jsx';
 
 function InfoRow({ label, children }) {
   return (
@@ -20,57 +21,88 @@ function InfoRow({ label, children }) {
 
 function BugPage() {
   const { projectId, bugId } = useParams();
-  const { setRole } = useOutletContext();
-  const [result, setResult] = useState(null);
-  const [commentsResult, setCommentsResult] = useState(null);
-  const [commentForm, setCommentForm] = useState(null);
+  const { user, setRole } = useOutletContext();
+
+  const [project, setProject] = useState(null);
+  const [bug, setBug] = useState(null);
+  const [pageError, setPageError] = useState('');
+  const [taking, setTaking] = useState(false);
+  const [takeError, setTakeError] = useState('');
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [fixUrl, setFixUrl] = useState('');
+  const [fixDescription, setFixDescription] = useState('');
+  const [reviewErrors, setReviewErrors] = useState({});
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const [comments, setComments] = useState(null);
+  const [commentsError, setCommentsError] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [text, setText] = useState('');
+  const [textError, setTextError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [sending, setSending] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
     const projectUrl = `/api/v1/projects/${projectId}`;
 
     async function loadPage() {
+      setProject(null);
+      setBug(null);
+      setTaking(false);
+      setShowReviewForm(false);
+      setFixUrl('');
+      setFixDescription('');
+      setReviewErrors({});
+      setSubmittingReview(false);
+      setTakeError('');
+      setPageError('');
+
       try {
         const [projectResponse, bugResponse] = await Promise.all([
           fetch(projectUrl, options),
           fetch(`${projectUrl}/bugs/${bugId}`, options),
         ]);
 
-        let error = '';
-
         if (projectResponse.status >= 500 || bugResponse.status >= 500) {
-          error = 'Ошибка на сервере, попробуйте позже';
-        } else if ([404, 422].includes(projectResponse.status)) {
-          error = 'Проект не найден или у вас нет к нему доступа';
-        } else if (!projectResponse.ok) {
-          error = 'Не удалось загрузить проект';
-        } else if ([404, 422].includes(bugResponse.status)) {
-          error = 'Баг не найден';
-        } else if (!bugResponse.ok) {
-          error = 'Не удалось загрузить баг';
-        }
-
-        if (error) {
-          setResult({ projectId, bugId, error });
+          setPageError('Ошибка на сервере, попробуйте позже');
           return;
         }
 
-        const [project, bug] = await Promise.all([
+        if ([404, 422].includes(projectResponse.status)) {
+          setPageError('Проект не найден или у вас нет к нему доступа');
+          return;
+        }
+
+        if (!projectResponse.ok) {
+          setPageError('Не удалось загрузить проект');
+          return;
+        }
+
+        if ([404, 422].includes(bugResponse.status)) {
+          setPageError('Баг не найден');
+          return;
+        }
+
+        if (!bugResponse.ok) {
+          setPageError('Не удалось загрузить баг');
+          return;
+        }
+
+        const [projectData, bugData] = await Promise.all([
           projectResponse.json(),
           bugResponse.json(),
         ]);
 
-        setResult({ projectId, bugId, project, bug });
+        setProject(projectData);
+        setBug(bugData);
       } catch {
         if (controller.signal.aborted) {
           return;
         }
 
-        setResult({
-          projectId,
-          bugId,
-          error: 'Сервер недоступен, попробуйте позже',
-        });
+        setPageError('Сервер недоступен, попробуйте позже');
       }
     }
 
@@ -82,6 +114,14 @@ function BugPage() {
     const controller = new AbortController();
 
     async function loadComments() {
+      setComments(null);
+      setCommentsError('');
+      setShowForm(false);
+      setText('');
+      setTextError('');
+      setFormError('');
+      setSending(false);
+
       try {
         const response = await fetch(
           `/api/v1/projects/${projectId}/bugs/${bugId}/comments`,
@@ -89,18 +129,18 @@ function BugPage() {
         );
 
         if (!response.ok) {
-          setCommentsResult({ projectId, bugId, error: true });
+          setCommentsError('Не удалось загрузить комментарии');
           return;
         }
 
-        const comments = await response.json();
-        setCommentsResult({ projectId, bugId, comments });
+        const data = await response.json();
+        setComments(data);
       } catch {
         if (controller.signal.aborted) {
           return;
         }
 
-        setCommentsResult({ projectId, bugId, error: true });
+        setCommentsError('Не удалось загрузить комментарии');
       }
     }
 
@@ -108,80 +148,204 @@ function BugPage() {
     return () => controller.abort();
   }, [projectId, bugId]);
 
-  const current =
-    result?.projectId === projectId && result?.bugId === bugId ? result : null;
-  const role = current?.project?.my_role;
-
   useEffect(() => {
-    if (role) {
-      setRole(role);
+    if (project) {
+      setRole(project.my_role);
     }
 
     return () => setRole(null);
-  }, [role, setRole]);
+  }, [project, setRole]);
 
-  if (!current) {
-    return null;
-  }
+  async function takeBug(event) {
+    if (taking) {
+      return;
+    }
 
-  if (current.error) {
-    return (
-      <main className={styles.page}>
-        <Alert title={current.error} />
-      </main>
-    );
-  }
+    const button = event.currentTarget;
 
-  const { project, bug } = current;
+    setTaking(true);
+    setTakeError('');
 
-  const currentComments =
-    commentsResult?.projectId === projectId && commentsResult.bugId === bugId
-      ? commentsResult
-      : null;
+    try {
+      const response = await fetch(
+        `/api/v1/projects/${projectId}/bugs/${bugId}/take`,
+        { method: 'POST' },
+      );
 
-  const comments = currentComments?.comments;
-
-  const form =
-    commentForm?.projectId === projectId && commentForm.bugId === bugId
-      ? commentForm
-      : null;
-
-  function openCommentForm() {
-    setCommentForm({
-      projectId,
-      bugId,
-      text: '',
-      fieldError: '',
-      submitError: '',
-      sending: false,
-    });
-  }
-
-  function updateForm(changes) {
-    setCommentForm((previous) => {
-      if (previous?.projectId !== projectId || previous.bugId !== bugId) {
-        return previous;
+      if (!button.isConnected) {
+        return;
       }
 
-      return { ...previous, ...changes };
-    });
+      if (response.status === 200) {
+        const updatedBug = await response.json();
+
+        if (button.isConnected) {
+          setBug(updatedBug);
+        }
+        return;
+      }
+
+      if (response.status === 409) {
+        const data = await response.json();
+
+        if (button.isConnected) {
+          setTakeError(data.detail);
+        }
+        return;
+      }
+
+      if (response.status === 403) {
+        setTakeError('Недостаточно прав');
+      } else if (response.status >= 500) {
+        setTakeError('Ошибка на сервере, попробуйте позже');
+      } else {
+        setTakeError('Не удалось взять баг в работу');
+      }
+    } catch {
+      if (button.isConnected) {
+        setTakeError('Сервер недоступен, попробуйте позже');
+      }
+    } finally {
+      if (button.isConnected) {
+        setTaking(false);
+      }
+    }
+  }
+
+  async function submitForReview(event) {
+    event.preventDefault();
+
+    if (submittingReview) {
+      return;
+    }
+
+    const form = event.currentTarget;
+    const url = fixUrl.trim();
+    const description = fixDescription.trim();
+    const errors = {};
+
+    if (!url) {
+      errors.fix_url = 'Обязательное поле';
+    } else if (!url.startsWith('https://')) {
+      errors.fix_url = 'Ссылка должна начинаться с https://';
+    }
+
+    if (!description) {
+      errors.fix_description = 'Обязательное поле';
+    }
+
+    setReviewErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setSubmittingReview(true);
+
+    try {
+      const response = await fetch(
+        `/api/v1/projects/${projectId}/bugs/${bugId}/submit`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fix_url: url,
+            fix_description: description,
+          }),
+        },
+      );
+
+      if (!form.isConnected) {
+        return;
+      }
+
+      if (response.status === 200) {
+        const updatedBug = await response.json();
+
+        if (form.isConnected) {
+          setBug(updatedBug);
+          setShowReviewForm(false);
+          setFixUrl('');
+          setFixDescription('');
+        }
+        return;
+      }
+
+      if (response.status === 422) {
+        const data = await response.json();
+
+        if (!form.isConnected) {
+          return;
+        }
+
+        const fieldErrors = {};
+        const details = Array.isArray(data.detail) ? data.detail : [];
+
+        for (const item of details) {
+          const field = item.loc?.[1];
+
+          if (field === 'fix_url' || field === 'fix_description') {
+            fieldErrors[field] =
+              item.type === 'value_error'
+                ? item.msg.replace('Value error, ', '')
+                : 'Обязательное поле';
+          }
+        }
+
+        if (Object.keys(fieldErrors).length === 0) {
+          fieldErrors.form = 'Проверьте введённые данные';
+        }
+
+        setReviewErrors(fieldErrors);
+        return;
+      }
+
+      if (response.status === 409) {
+        const data = await response.json();
+
+        if (form.isConnected) {
+          setReviewErrors({ form: data.detail });
+        }
+        return;
+      }
+
+      if (response.status === 403) {
+        setReviewErrors({ form: 'Недостаточно прав' });
+      } else if (response.status >= 500) {
+        setReviewErrors({ form: 'Ошибка на сервере, попробуйте позже' });
+      } else {
+        setReviewErrors({ form: 'Не удалось отправить баг на проверку' });
+      }
+    } catch {
+      if (form.isConnected) {
+        setReviewErrors({ form: 'Сервер недоступен, попробуйте позже' });
+      }
+    } finally {
+      if (form.isConnected) {
+        setSubmittingReview(false);
+      }
+    }
   }
 
   async function submitComment(event) {
     event.preventDefault();
 
-    if (!form || form.sending) {
+    if (sending) {
       return;
     }
 
-    const text = form.text.trim();
+    const formElement = event.currentTarget;
+    const trimmedText = text.trim();
 
-    if (!text) {
-      updateForm({ fieldError: 'Обязательное поле', submitError: '' });
+    setFormError('');
+
+    if (!trimmedText) {
+      setTextError('Обязательное поле');
       return;
     }
 
-    updateForm({ sending: true, fieldError: '', submitError: '' });
+    setTextError('');
+    setSending(true);
 
     try {
       const response = await fetch(
@@ -189,71 +353,83 @@ function BugPage() {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text: trimmedText }),
         },
       );
+
+      if (!formElement.isConnected) {
+        return;
+      }
 
       if (response.status === 201) {
         const comment = await response.json();
 
-        setCommentsResult((previous) => {
-          if (
-            previous?.projectId !== projectId ||
-            previous.bugId !== bugId ||
-            !previous.comments
-          ) {
-            return previous;
-          }
-
-          return {
-            ...previous,
-            comments: [...previous.comments, comment],
-          };
-        });
-
-        setCommentForm((previous) =>
-          previous?.projectId === projectId && previous.bugId === bugId
-            ? null
-            : previous,
-        );
+        if (formElement.isConnected) {
+          setComments([...comments, comment]);
+          setText('');
+          setShowForm(false);
+        }
         return;
       }
 
       if (response.status === 422) {
         const data = await response.json();
+
+        if (!formElement.isConnected) {
+          return;
+        }
+
         const item = Array.isArray(data.detail)
           ? data.detail.find((error) => error.loc?.[1] === 'text')
           : null;
 
         if (item) {
-          const fieldError =
+          setTextError(
             item.type === 'value_error'
               ? item.msg.replace('Value error, ', '')
-              : 'Обязательное поле';
-
-          updateForm({ fieldError });
+              : 'Обязательное поле',
+          );
         } else {
-          updateForm({ submitError: 'Проверьте введённые данные' });
+          setFormError('Проверьте введённые данные');
         }
         return;
       }
 
-      let submitError = 'Не удалось отправить комментарий';
-
       if (response.status >= 500) {
-        submitError = 'Ошибка на сервере, попробуйте позже';
+        setFormError('Ошибка на сервере, попробуйте позже');
       } else if (response.status === 403) {
-        submitError = 'Недостаточно прав';
+        setFormError('Недостаточно прав');
+      } else {
+        setFormError('Не удалось отправить комментарий');
       }
-
-      updateForm({ submitError });
     } catch {
-      updateForm({ submitError: 'Сервер недоступен, попробуйте позже' });
+      if (formElement.isConnected) {
+        setFormError('Сервер недоступен, попробуйте позже');
+      }
     } finally {
-      updateForm({ sending: false });
+      if (formElement.isConnected) {
+        setSending(false);
+      }
     }
   }
 
+  if (pageError) {
+    return (
+      <main className={styles.page}>
+        <Alert title={pageError} />
+      </main>
+    );
+  }
+
+  if (!project || !bug) {
+    return null;
+  }
+
+  const isAssignee = bug.assignee?.id === user.id;
+  const canTake =
+    project.my_role === 'developer' &&
+    (bug.status === 'new' || (bug.status === 'returned' && isAssignee));
+  const canSubmit = bug.status === 'in_progress' && isAssignee;
   return (
     <main className={styles.page}>
       <Breadcrumbs
@@ -270,6 +446,7 @@ function BugPage() {
           <h1>
             #{bug.number} {bug.title}
           </h1>
+          {takeError && <Alert title={takeError} />}
 
           <div className={styles.card}>
             <section className={styles.section}>
@@ -282,6 +459,7 @@ function BugPage() {
             {bug.attachments.length > 0 && (
               <section className={styles.section}>
                 <h2 className="text-h3">Вложения</h2>
+
                 <div className={styles.files}>
                   {bug.attachments.map((file) => (
                     <FileChip
@@ -294,30 +472,83 @@ function BugPage() {
               </section>
             )}
           </div>
+
+          {bug.fix_url && (
+            <section className={styles.card}>
+              <div className={styles.section}>
+                <h2 className="text-h3">Исправление</h2>
+
+                <a
+                  className={`${styles.fixLink} text-m`}
+                  href={bug.fix_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {bug.fix_url}
+                </a>
+
+                {bug.fix_description && (
+                  <p className={`${styles.description} text-m`}>
+                    {bug.fix_description}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
+          {canSubmit && showReviewForm && (
+            <>
+              {reviewErrors.form && <Alert title={reviewErrors.form} />}
+
+              <form className={styles.reviewForm} onSubmit={submitForReview}>
+                <h2 className="text-h3">Отправить на проверку</h2>
+
+                <Input
+                  label="Ссылка на исправление *"
+                  placeholder="https://github.com/..."
+                  value={fixUrl}
+                  onChange={(event) => setFixUrl(event.target.value)}
+                  error={reviewErrors.fix_url}
+                  disabled={submittingReview}
+                />
+
+                <Textarea
+                  label="Что исправлено *"
+                  placeholder="Что и как исправлено"
+                  value={fixDescription}
+                  onChange={(event) => setFixDescription(event.target.value)}
+                  error={reviewErrors.fix_description}
+                  disabled={submittingReview}
+                />
+
+                <div className={styles.commentActions}>
+                  <Button type="submit" disabled={submittingReview}>
+                    Отправить
+                  </Button>
+                </div>
+              </form>
+            </>
+          )}
+
           <section className={styles.comments}>
             <h2>Комментарии{comments ? ` (${comments.length})` : ''}</h2>
 
-            {currentComments?.error && (
-              <Alert title="Не удалось загрузить комментарии" />
-            )}
+            {commentsError && <Alert title={commentsError} />}
 
             {comments && comments.length > 0 && (
               <ul className={styles.commentList}>
                 {comments.map((comment) => (
                   <li key={comment.id} className={styles.comment}>
-                    <span className={styles.commentAvatar} aria-hidden="true" />
+                    <span className={styles.commentAvatar} />
 
                     <div className={styles.commentBody}>
                       <div className={styles.commentHeader}>
                         <span className="text-m-med">
                           {comment.author.name}
                         </span>
-                        <time
-                          className={`${styles.commentDate} text-s`}
-                          dateTime={comment.created_at}
-                        >
+                        <span className={`${styles.commentDate} text-s`}>
                           {formatDateTime(comment.created_at)}
-                        </time>
+                        </span>
                       </div>
 
                       <p className={`${styles.commentText} text-m`}>
@@ -328,28 +559,27 @@ function BugPage() {
                 ))}
               </ul>
             )}
+
             {comments &&
-              (form ? (
+              (showForm ? (
                 <>
-                  {form.submitError && <Alert title={form.submitError} />}
+                  {formError && <Alert title={formError} />}
 
                   <form className={styles.commentForm} onSubmit={submitComment}>
                     <Textarea
                       label="Новый комментарий *"
                       placeholder="Текст комментария"
-                      value={form.text}
-                      onChange={(event) =>
-                        updateForm({
-                          text: event.target.value,
-                          fieldError: '',
-                        })
-                      }
-                      error={form.fieldError}
-                      disabled={form.sending}
+                      value={text}
+                      onChange={(event) => {
+                        setText(event.target.value);
+                        setTextError('');
+                      }}
+                      error={textError}
+                      disabled={sending}
                     />
 
                     <div className={styles.commentActions}>
-                      <Button type="submit" disabled={form.sending}>
+                      <Button type="submit" disabled={sending}>
                         Отправить
                       </Button>
                     </div>
@@ -360,7 +590,7 @@ function BugPage() {
                   <Button
                     type="button"
                     variant="secondary"
-                    onClick={openCommentForm}
+                    onClick={() => setShowForm(true)}
                   >
                     Добавить комментарий
                   </Button>
@@ -370,6 +600,25 @@ function BugPage() {
         </div>
 
         <aside className={styles.sidebar}>
+          {(canTake || canSubmit) && (
+            <div className={styles.sidebarActions}>
+              {canTake && (
+                <Button type="button" onClick={takeBug} disabled={taking}>
+                  Взять в работу
+                </Button>
+              )}
+
+              {canSubmit && (
+                <Button
+                  type="button"
+                  onClick={() => setShowReviewForm(true)}
+                  disabled={showReviewForm}
+                >
+                  Отправить на проверку
+                </Button>
+              )}
+            </div>
+          )}
           <InfoRow label="Статус">
             <Badge kind="status" value={bug.status} />
           </InfoRow>
@@ -380,7 +629,10 @@ function BugPage() {
 
           <InfoRow label="Ответственный">
             {bug.assignee ? (
-              <span className="text-m">{bug.assignee.name}</span>
+              <span className="text-m">
+                {bug.assignee.name}
+                {isAssignee && ' (вы)'}
+              </span>
             ) : (
               <span className={`${styles.muted} text-m`}>Не назначен</span>
             )}
