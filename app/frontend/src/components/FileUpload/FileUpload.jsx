@@ -102,7 +102,7 @@ function FileUpload({ label, files, onChange, error }) {
 
   return (
     <div className={styles.field}>
-      <span className="text-m">{label}</span>
+      <span className="text-m-med">{label}</span>
 
       <label
         className={[
