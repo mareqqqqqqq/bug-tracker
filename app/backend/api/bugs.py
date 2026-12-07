@@ -10,6 +10,8 @@ from app.backend.models.project import Project, ProjectMember, ProjectRole
 from app.backend.models.user import User
 from app.backend.models.version import Version
 from app.backend.schemas.bug import BugCard, BugCreate, BugListItem, UserShort, VersionShort
+from app.backend.api.attachment import Attachment, build_attachment
+from app.backend.models.attachment import Attachment
 
 router = APIRouter(prefix="/projects/{project_id}/bugs", tags=["bugs"])
 
@@ -18,6 +20,11 @@ async def build_bug_card(bug: Bug, db: AsyncSession) -> BugCard:
     author = await db.get(User, bug.author_id)
     assignee = await db.get(User, bug.assignee_id) if bug.assignee_id else None
     version = await db.get(Version, bug.version_id)
+    attachments = (
+        await db.scalars(
+            select(Attachment).where(Attachment.bug_id == bug.id).order_by(Attachment.id)
+        )
+    ).all()
     return BugCard(
         id=bug.id,
         number=bug.number,
@@ -31,7 +38,7 @@ async def build_bug_card(bug: Bug, db: AsyncSession) -> BugCard:
         deadline=bug.deadline,
         fix_url=None,
         fix_description=None,
-        attachments=[],
+        attachments=[build_attachment(attachment, bug.project_id) for attachment in attachments],
         created_at=bug.created_at,
         updated_at=bug.updated_at,
     )

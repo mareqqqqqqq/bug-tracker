@@ -4,6 +4,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.backend.models.bug import BugPriority, BugStatus
+from app.backend.schemas.attachment import AttachmentOut
 
 
 class UserShort(BaseModel):
@@ -86,6 +87,6 @@ class BugCard(BaseModel):
     deadline: date | None
     fix_url: str | None
     fix_description: str | None
-    attachments: list[dict] = []
+    attachments: list[AttachmentOut]
     created_at: datetime
     updated_at: datetime

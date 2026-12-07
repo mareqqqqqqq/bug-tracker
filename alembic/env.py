@@ -13,6 +13,7 @@ from app.backend.models.project import Project, ProjectMember
 from app.backend.models.version import Version
 from app.backend.models.bug import Bug
 from app.backend.models.comment import Comment
+from app.backend.models.attachment import Attachment
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
