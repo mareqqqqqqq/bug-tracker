@@ -123,3 +123,19 @@ class BugSubmit(BaseModel):
         if len(value) > 5000:
             raise ValueError("Не более 5000 символов")
         return value
+
+class BugReturn(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True)] = Field(
+        default="", validate_default=True
+    )
+
+    @field_validator("reason")
+    @classmethod
+    def check_reason(cls, value: str) -> str:
+        if not value:
+            raise ValueError("Опишите, что не работает")
+        if "\x00" in value:
+            raise ValueError("Недопустимый символ")
+        if len(value) > 5000:
+            raise ValueError("Не более 5000 символов")
+        return value
