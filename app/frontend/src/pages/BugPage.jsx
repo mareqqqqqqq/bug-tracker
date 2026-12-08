@@ -522,10 +522,8 @@ function BugPage() {
   }
 
   const isAssignee = bug.assignee?.id === user.id;
-  const canTake =
-    project.my_role === 'developer' &&
-    (bug.status === 'new' || (bug.status === 'returned' && isAssignee));
-  const canSubmit = bug.status === 'in_progress' && isAssignee;
+  const canTake = project.my_role === 'developer' && bug.status === 'new';
+  const canSubmit = (bug.status === 'in_progress' || bug.status === 'returned') && isAssignee;
   const canReturn = bug.status === 'review' && project.my_role === 'tester';
   const canReview =
     bug.status === 'review' &&
@@ -546,6 +544,11 @@ function BugPage() {
           <h1>
             #{bug.number} {bug.title}
           </h1>
+          {bug.status === 'returned' && (
+            <Alert title="Баг возвращен на доработку">
+              Причина в комментарии тестировщика
+            </Alert>
+          )}
           {takeError && <Alert title={takeError} />}
 
           <div className={styles.card}>
@@ -765,10 +768,7 @@ function BugPage() {
               )}
             </div>
           )}
-
-          {bug.status === 'returned' && project.my_role === 'tester' && (
-            <p className={`${styles.muted} text-s`}>Баг возвращён разработчику.</p>
-          )}
+          
           <InfoRow label="Статус">
             <Badge kind="status" value={bug.status} />
           </InfoRow>
