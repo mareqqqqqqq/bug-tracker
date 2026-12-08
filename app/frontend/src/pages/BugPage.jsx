@@ -9,6 +9,7 @@ import Textarea from '../components/Textarea/Textarea.jsx';
 import { formatDate, formatDateTime } from '../utils/formatDate.js';
 import styles from './BugPage.module.css';
 import Input from '../components/Input/Input.jsx';
+import Select from '../components/Select/Select.jsx';
 
 async function fetchComments(projectId, bugId, signal) {
   const response = await fetch(
@@ -59,6 +60,13 @@ function BugPage() {
   const [textError, setTextError] = useState('');
   const [formError, setFormError] = useState('');
   const [sending, setSending] = useState(false);
+  const [showCloseForm, setShowCloseForm] = useState(false);
+  const [closeVersions, setCloseVersions] = useState(null);
+  const [versionsError, setVersionsError] = useState('');
+  const [fixedVersionId, setFixedVersionId] = useState('');
+  const [fixedVersionError, setFixedVersionError] = useState('');
+  const [closeError, setCloseError] = useState('');
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -81,6 +89,13 @@ function BugPage() {
       setReasonError('');
       setReturnError('');
       setReturning(false);
+      setShowCloseForm(false);
+      setCloseVersions(null);
+      setVersionsError('');
+      setFixedVersionId('');
+      setFixedVersionError('');
+      setCloseError('');
+      setClosing(false);
 
       try {
         const [projectResponse, bugResponse] = await Promise.all([
@@ -160,6 +175,36 @@ function BugPage() {
     loadComments();
     return () => controller.abort();
   }, [projectId, bugId]);
+
+  useEffect(() => {
+    if (!showCloseForm) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function loadCloseVersions() {
+      try {
+        const response = await fetch(`/api/v1/projects/${projectId}/versions`, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          setVersionsError('Не удалось загрузить версии');
+          return;
+        }
+
+        setCloseVersions(await response.json());
+      } catch {
+        if (!controller.signal.aborted) {
+          setVersionsError('Не удалось загрузить версии');
+        }
+      }
+    }
+
+    loadCloseVersions();
+    return () => controller.abort();
+  }, [projectId, showCloseForm]);
 
   useEffect(() => {
     if (project) {
@@ -337,6 +382,72 @@ function BugPage() {
       if (form.isConnected) {
         setSubmittingReview(false);
       }
+    }
+  }
+
+  async function closeBug(event) {
+    event.preventDefault();
+
+    if (closing || !closeVersions?.length) {
+      return;
+    }
+
+    setFixedVersionError('');
+    setCloseError('');
+
+    if (!fixedVersionId) {
+      setFixedVersionError('Выберите версию');
+      return;
+    }
+
+    setClosing(true);
+
+    try {
+      const response = await fetch(
+        `/api/v1/projects/${projectId}/bugs/${bugId}/close`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fixed_in_version_id: Number(fixedVersionId),
+          }),
+        },
+      );
+
+      if (response.status === 200) {
+        setBug(await response.json());
+        setShowCloseForm(false);
+        setFixedVersionId('');
+        return;
+      }
+
+      if (response.status === 422) {
+        const data = await response.json();
+        const issue = data.detail.find(
+          (item) => item.loc?.[1] === 'fixed_in_version_id',
+        );
+
+        setFixedVersionError(
+          issue?.type === 'value_error'
+            ? issue.msg.replace('Value error, ', '')
+            : 'Выберите версию',
+        );
+      } else if (response.status === 409) {
+        const data = await response.json();
+        setCloseError(data.detail);
+      } else if (response.status === 403) {
+        setCloseError('Недостаточно прав');
+      } else if (response.status === 404) {
+        setCloseError('Баг не найден');
+      } else if (response.status >= 500) {
+        setCloseError('Ошибка на сервере, попробуйте позже');
+      } else {
+        setCloseError('Не удалось закрыть баг');
+      }
+    } catch {
+      setCloseError('Сервер недоступен, попробуйте позже');
+    } finally {
+      setClosing(false);
     }
   }
 
@@ -525,9 +636,7 @@ function BugPage() {
   const canTake = project.my_role === 'developer' && bug.status === 'new';
   const canSubmit = (bug.status === 'in_progress' || bug.status === 'returned') && isAssignee;
   const canReturn = bug.status === 'review' && project.my_role === 'tester';
-  const canReview =
-    bug.status === 'review' &&
-    (project.my_role === 'tester' || project.my_role === 'lead');
+  const canClose = canReturn;
   return (
     <main className={styles.page}>
       <Breadcrumbs
@@ -627,6 +736,43 @@ function BugPage() {
                 <div className={styles.commentActions}>
                   <Button type="submit" disabled={submittingReview}>
                     Отправить
+                  </Button>
+                </div>
+              </form>
+            </>
+          )}
+
+          {canClose && showCloseForm && (
+            <>
+              {closeError && <Alert title={closeError} />}
+
+              <form className={styles.reviewForm} onSubmit={closeBug}>
+                <h2 className="text-h3">Закрыть баг</h2>
+
+                {versionsError && <Alert title={versionsError} />}
+                {closeVersions?.length === 0 && (
+                  <p className={`${styles.muted} text-s`}>В проекте пока нет версий</p>
+                )}
+
+                <Select
+                  label="Исправлен в версии *"
+                  placeholder="Выберите версию"
+                  options={(closeVersions ?? []).map((version) => ({
+                    value: String(version.id),
+                    label: version.name,
+                  }))}
+                  value={fixedVersionId}
+                  onChange={(event) => {
+                    setFixedVersionId(event.target.value);
+                    setFixedVersionError('');
+                  }}
+                  error={fixedVersionError}
+                  disabled={closing || !closeVersions?.length}
+                />
+
+                <div className={styles.commentActions}>
+                  <Button type="submit" disabled={closing || !closeVersions?.length}>
+                    Закрыть баг
                   </Button>
                 </div>
               </form>
@@ -736,7 +882,7 @@ function BugPage() {
         </div>
 
         <aside className={styles.sidebar}>
-          {(canTake || canSubmit || canReview) && (
+          {(canTake || canSubmit || canClose || canReturn) && (
             <div className={styles.sidebarActions}>
               {canTake && (
                 <Button type="button" onClick={takeBug} disabled={taking}>
@@ -754,21 +900,38 @@ function BugPage() {
                 </Button>
               )}
 
-              {canReview && <Button type="button">Закрыть баг</Button>}
+              {canClose && (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setShowReturnForm(false);
+                    setCloseVersions(null);
+                    setVersionsError('');
+                    setCloseError('');
+                    setShowCloseForm(true);
+                  }}
+                  disabled={showCloseForm || returning}
+                >
+                  Закрыть баг
+                </Button>
+              )}
 
               {canReturn && (
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => setShowReturnForm(true)}
-                  disabled={showReturnForm}
+                  onClick={() => {
+                    setShowCloseForm(false);
+                    setShowReturnForm(true);
+                  }}
+                  disabled={showReturnForm || closing}
                 >
                   Вернуть на доработку
                 </Button>
               )}
             </div>
           )}
-          
+
           <InfoRow label="Статус">
             <Badge kind="status" value={bug.status} />
           </InfoRow>
@@ -805,9 +968,27 @@ function BugPage() {
           <InfoRow label="Создан">
             <span className="text-m">{formatDate(bug.created_at)}</span>
           </InfoRow>
+
+          <InfoRow label="Создан">
+            <span className="text-m">{formatDate(bug.created_at)}</span>
+          </InfoRow>
+
+          {bug.status === 'closed' && bug.fixed_in_version && (
+            <InfoRow label="Исправлен в версии">
+              <span className="text-m">{bug.fixed_in_version.name}</span>
+            </InfoRow>
+          )}
+
+          {bug.status === 'closed' && bug.closed_by && bug.closed_at && (
+            <InfoRow label="Закрыл">
+              <span className="text-m">
+                {bug.closed_by.name}, {formatDate(bug.closed_at)}
+              </span>
+            </InfoRow>
+          )}
         </aside>
       </div>
-    </main>
+    </main >
   );
 }
 
