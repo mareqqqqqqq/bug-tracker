@@ -10,6 +10,19 @@ import { formatDate, formatDateTime } from '../utils/formatDate.js';
 import styles from './BugPage.module.css';
 import Input from '../components/Input/Input.jsx';
 
+async function fetchComments(projectId, bugId, signal) {
+  const response = await fetch(
+    `/api/v1/projects/${projectId}/bugs/${bugId}/comments`,
+    { signal },
+  );
+
+  if (!response.ok) {
+    throw new Error('Не удалось загрузить комментарии');
+  }
+
+  return response.json();
+}
+
 function InfoRow({ label, children }) {
   return (
     <div className={styles.infoRow}>
@@ -29,6 +42,11 @@ function BugPage() {
   const [taking, setTaking] = useState(false);
   const [takeError, setTakeError] = useState('');
   const [showReviewForm, setShowReviewForm] = useState(false);
+  const [showReturnForm, setShowReturnForm] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  const [returnError, setReturnError] = useState('');
+  const [returning, setReturning] = useState(false);
   const [fixUrl, setFixUrl] = useState('');
   const [fixDescription, setFixDescription] = useState('');
   const [reviewErrors, setReviewErrors] = useState({});
@@ -58,6 +76,11 @@ function BugPage() {
       setSubmittingReview(false);
       setTakeError('');
       setPageError('');
+      setShowReturnForm(false);
+      setReason('');
+      setReasonError('');
+      setReturnError('');
+      setReturning(false);
 
       try {
         const [projectResponse, bugResponse] = await Promise.all([
@@ -123,17 +146,7 @@ function BugPage() {
       setSending(false);
 
       try {
-        const response = await fetch(
-          `/api/v1/projects/${projectId}/bugs/${bugId}/comments`,
-          { signal: controller.signal },
-        );
-
-        if (!response.ok) {
-          setCommentsError('Не удалось загрузить комментарии');
-          return;
-        }
-
-        const data = await response.json();
+        const data = await fetchComments(projectId, bugId, controller.signal);
         setComments(data);
       } catch {
         if (controller.signal.aborted) {
@@ -327,6 +340,89 @@ function BugPage() {
     }
   }
 
+  async function returnBug(event) {
+    event.preventDefault();
+
+    if (returning) {
+      return;
+    }
+
+    const trimmedReason = reason.trim();
+
+    setReasonError('');
+    setReturnError('');
+
+    if (!trimmedReason) {
+      setReasonError('Укажите что не работает');
+      return;
+    }
+
+    setReturning(true);
+
+    try {
+      const response = await fetch(
+        `/api/v1/projects/${projectId}/bugs/${bugId}/return`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: trimmedReason }),
+        },
+      );
+
+      if (response.status === 200) {
+        const updatedBug = await response.json();
+
+        setBug(updatedBug);
+        setShowReturnForm(false);
+        setReason('');
+
+        try {
+          const data = await fetchComments(projectId, bugId);
+          setComments(data);
+          setCommentsError('');
+        } catch {
+          setCommentsError('Не удалось загрузить комментарии');
+        }
+        return;
+      }
+
+      if (response.status === 422) {
+        const data = await response.json();
+        const item = Array.isArray(data.detail)
+          ? data.detail.find((error) => error.loc?.[1] === 'reason')
+          : null;
+
+        if (item) {
+          setReasonError(
+            item.type === 'value_error'
+              ? item.msg.replace('Value error, ', '')
+              : 'Укажите что не работает',
+          );
+        } else {
+          setReturnError('Проверьте введённые данные');
+        }
+        return;
+      }
+
+      if (response.status === 409) {
+        const data = await response.json();
+        setReturnError(data.detail);
+      } else if (response.status === 403) {
+        setReturnError('Недостаточно прав');
+      } else if (response.status === 404) {
+        setReturnError('Баг не найден');
+      } else if (response.status >= 500) {
+        setReturnError('Ошибка на сервере, попробуйте позже');
+      } else {
+        setReturnError('Не удалось вернуть баг на доработку');
+      }
+    } catch {
+      setReturnError('Сервер недоступен, попробуйте позже');
+    } finally {
+      setReturning(false);
+    }
+  }
+
   async function submitComment(event) {
     event.preventDefault();
 
@@ -430,6 +526,10 @@ function BugPage() {
     project.my_role === 'developer' &&
     (bug.status === 'new' || (bug.status === 'returned' && isAssignee));
   const canSubmit = bug.status === 'in_progress' && isAssignee;
+  const canReturn = bug.status === 'review' && project.my_role === 'tester';
+  const canReview =
+    bug.status === 'review' &&
+    (project.my_role === 'tester' || project.my_role === 'lead');
   return (
     <main className={styles.page}>
       <Breadcrumbs
@@ -530,6 +630,34 @@ function BugPage() {
             </>
           )}
 
+          {canReturn && showReturnForm && (
+            <>
+              {returnError && <Alert title={returnError} />}
+
+              <form className={styles.reviewForm} onSubmit={returnBug}>
+                <h2 className="text-h3">Вернуть на доработку</h2>
+
+                <Textarea
+                  label="Что не работает *"
+                  placeholder="Опишите, что осталось сломанным"
+                  value={reason}
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                    setReasonError('');
+                  }}
+                  error={reasonError}
+                  disabled={returning}
+                />
+
+                <div className={styles.commentActions}>
+                  <Button type="submit" disabled={returning}>
+                    Вернуть
+                  </Button>
+                </div>
+              </form>
+            </>
+          )}
+
           <section className={styles.comments}>
             <h2>Комментарии{comments ? ` (${comments.length})` : ''}</h2>
 
@@ -549,6 +677,11 @@ function BugPage() {
                         <span className={`${styles.commentDate} text-s`}>
                           {formatDateTime(comment.created_at)}
                         </span>
+                        {comment.is_return && (
+                          <span className={`${styles.returnBadge} text-s`}>
+                            Возврат на доработку
+                          </span>
+                        )}
                       </div>
 
                       <p className={`${styles.commentText} text-m`}>
@@ -600,7 +733,7 @@ function BugPage() {
         </div>
 
         <aside className={styles.sidebar}>
-          {(canTake || canSubmit) && (
+          {(canTake || canSubmit || canReview) && (
             <div className={styles.sidebarActions}>
               {canTake && (
                 <Button type="button" onClick={takeBug} disabled={taking}>
@@ -617,7 +750,24 @@ function BugPage() {
                   Отправить на проверку
                 </Button>
               )}
+
+              {canReview && <Button type="button">Закрыть баг</Button>}
+
+              {canReturn && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowReturnForm(true)}
+                  disabled={showReturnForm}
+                >
+                  Вернуть на доработку
+                </Button>
+              )}
             </div>
+          )}
+
+          {bug.status === 'returned' && project.my_role === 'tester' && (
+            <p className={`${styles.muted} text-s`}>Баг возвращён разработчику.</p>
           )}
           <InfoRow label="Статус">
             <Badge kind="status" value={bug.status} />
