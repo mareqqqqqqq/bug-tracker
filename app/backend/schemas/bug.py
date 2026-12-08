@@ -4,6 +4,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.backend.models.bug import BugPriority, BugStatus
+from app.backend.schemas.attachment import AttachmentOut
 
 
 class UserShort(BaseModel):
@@ -86,6 +87,39 @@ class BugCard(BaseModel):
     deadline: date | None
     fix_url: str | None
     fix_description: str | None
-    attachments: list[dict] = []
+    attachments: list[AttachmentOut]
     created_at: datetime
     updated_at: datetime
+
+class BugSubmit(BaseModel):
+    fix_url: Annotated[str, StringConstraints(strip_whitespace=True)] = Field(
+        default="", validate_default=True
+    )
+    fix_description: str | None = None
+
+    @field_validator("fix_url")
+    @classmethod
+    def check_fix_url(cls, value: str) -> str:
+        if not value:
+            raise ValueError("Обязательное поле")
+        if "\x00" in value:
+            raise ValueError("Недопустимый символ")
+        if not value.startswith("https://"):
+            raise ValueError("Ссылка должна начинаться с https://")
+        if len(value) > 500:
+            raise ValueError("Не более 500 символов")
+        return value
+
+    @field_validator("fix_description")
+    @classmethod
+    def check_fix_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if "\x00" in value:
+            raise ValueError("Недопустимый символ")
+        if len(value) > 5000:
+            raise ValueError("Не более 5000 символов")
+        return value

@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
+    UPLOAD_DIR: str = "uploads"
+
     @property
     def database_url(self) -> str:
         return (
