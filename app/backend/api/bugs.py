@@ -13,6 +13,8 @@ from app.backend.schemas.bug import BugCard, BugCreate, BugListItem, UserShort, 
 from app.backend.api.attachment import Attachment, build_attachment
 from app.backend.models.attachment import Attachment
 from app.backend.models.bug import Bug, BugStatus
+from app.backend.schemas.bug import BugReturn
+from app.backend.models.comment import Comment
 
 router = APIRouter(prefix="/projects/{project_id}/bugs", tags=["bugs"])
 
@@ -168,6 +170,32 @@ async def submit_bug(
     bug.fix_url = data.fix_url
     bug.fix_description = data.fix_description
     bug.status = BugStatus.review
+    await db.commit()
+    await db.refresh(bug)
+    return await build_bug_card(bug, db)
+
+
+@router.post("/{bug_id}/return", response_model=BugCard)
+async def return_bug(
+    project_id: int,
+    bug_id: int,
+    data: BugReturn,
+    member: ProjectMember = Depends(require_project_role(ProjectRole.tester)),
+    db: AsyncSession = Depends(get_db),
+) -> BugCard:
+    bug = await db.scalar(
+        select(Bug).where(Bug.id == bug_id, Bug.project_id == project_id).with_for_update()
+    )
+    if bug is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Баг не найден")
+    if bug.status != BugStatus.review:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Действие недоступно в текущем статусе",
+        )
+
+    db.add(Comment(bug_id=bug.id, author_id=member.user_id, text=data.reason, is_return=True))
+    bug.status = BugStatus.returned
     await db.commit()
     await db.refresh(bug)
     return await build_bug_card(bug, db)
