@@ -87,6 +87,9 @@ class BugCard(BaseModel):
     deadline: date | None
     fix_url: str | None
     fix_description: str | None
+    fixed_in_version: VersionShort | None
+    closed_by: UserShort | None
+    closed_at: datetime | None
     attachments: list[AttachmentOut]
     created_at: datetime
     updated_at: datetime
@@ -138,4 +141,26 @@ class BugReturn(BaseModel):
             raise ValueError("Недопустимый символ")
         if len(value) > 5000:
             raise ValueError("Не более 5000 символов")
+        return value
+
+class BugClose(BaseModel):
+    fixed_in_version_id: int | None = Field(default=None, validate_default=True)
+
+    @field_validator("fixed_in_version_id")
+    @classmethod
+    def required_version(cls, value: int | None) -> int | None:
+        if value is None:
+            raise ValueError("Выберите версию")
+        return value
+
+class BugPlan(BaseModel):
+    priority: BugPriority | None = Field(default=None, validate_default=True)
+    deadline: date | None = None
+    assignee_id: int | None = None
+
+    @field_validator("priority")
+    @classmethod
+    def required_priority(cls, value: BugPriority | None) -> BugPriority | None:
+        if value is None:
+            raise ValueError("Выберите приоритет")
         return value
