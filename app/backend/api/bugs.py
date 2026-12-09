@@ -80,7 +80,7 @@ async def build_bug_card(bug: Bug, db: AsyncSession) -> BugCard:
 async def create_bug(
     project_id: int,
     data: BugCreate,
-    member: ProjectMember = Depends(require_project_role(ProjectRole.tester, ProjectRole.lead)),
+    member: ProjectMember = Depends(require_project_role(ProjectRole.tester)),
     db: AsyncSession = Depends(get_db),
 ) -> BugCard:
     version = await db.scalar(
