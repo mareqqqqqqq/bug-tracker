@@ -6,6 +6,7 @@ import Button from '../components/Button/Button';
 import Input from '../components/Input/Input';
 import Textarea from '../components/Textarea/Textarea';
 import styles from './NewProjectPage.module.css';
+import { apiFetch } from '../utils/apiFetch.js';
 
 const fields = ['name', 'description', 'repo_url'];
 
@@ -36,7 +37,7 @@ function NewProjectPage() {
     setLoading(true);
 
     try {
-      const response = await fetch('/api/v1/projects', {
+      const response = await apiFetch('/api/v1/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

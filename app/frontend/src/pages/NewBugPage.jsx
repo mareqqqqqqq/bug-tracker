@@ -10,6 +10,7 @@ import Textarea from '../components/Textarea/Textarea.jsx';
 import { priorityNames } from '../constants/bugs.js';
 import styles from './NewBugPage.module.css';
 import { getToday } from '../utils/formatDate.js';
+import { apiFetch } from '../utils/apiFetch.js';
 
 const priorityOptions = Object.entries(priorityNames).map(([value, label]) => ({
   value,
@@ -47,9 +48,12 @@ function NewBugForm({ projectId }) {
 
     async function loadPage() {
       try {
-        const projectResponse = await fetch(`/api/v1/projects/${projectId}`, {
-          signal: controller.signal,
-        });
+        const projectResponse = await apiFetch(
+          `/api/v1/projects/${projectId}`,
+          {
+            signal: controller.signal,
+          },
+        );
 
         if (controller.signal.aborted) {
           return;
@@ -88,14 +92,11 @@ function NewBugForm({ projectId }) {
 
         setProject(projectData);
 
-        if (
-          projectData.my_role !== 'tester' &&
-          projectData.my_role !== 'lead'
-        ) {
+        if (projectData.my_role !== 'tester') {
           return;
         }
 
-        const versionsResponse = await fetch(
+        const versionsResponse = await apiFetch(
           `/api/v1/projects/${projectId}/versions`,
           { signal: controller.signal },
         );
@@ -167,7 +168,7 @@ function NewBugForm({ projectId }) {
     setErrors({});
     setFormError('');
 
-    if (project?.my_role !== 'tester' && project?.my_role !== 'lead') {
+    if (project?.my_role !== 'tester') {
       setFormError('Недостаточно прав');
       return;
     }
@@ -209,7 +210,7 @@ function NewBugForm({ projectId }) {
     setSubmitting(true);
 
     try {
-      const response = await fetch(`/api/v1/projects/${projectId}/bugs`, {
+      const response = await apiFetch(`/api/v1/projects/${projectId}/bugs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -307,7 +308,7 @@ function NewBugForm({ projectId }) {
         formData.append('file', file);
 
         try {
-          await fetch(
+          await apiFetch(
             `/api/v1/projects/${projectId}/bugs/${bug.id}/attachments`,
             {
               method: 'POST',
@@ -367,7 +368,7 @@ function NewBugForm({ projectId }) {
     return null;
   }
 
-  const canCreate = project.my_role === 'tester' || project.my_role === 'lead';
+  const canCreate = project.my_role === 'tester';
 
   const versionOptions = versions.map((version) => ({
     value: String(version.id),

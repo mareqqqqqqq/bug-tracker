@@ -8,11 +8,11 @@ import Alert from '../components/Alert/Alert.jsx';
 import Input from '../components/Input/Input.jsx';
 import Select from '../components/Select/Select.jsx';
 import ProjectVersions from '../components/ProjectVersions/ProjectVersions.jsx';
+import { apiFetch } from '../utils/apiFetch.js';
 
 const roleOptions = [
   { value: 'developer', label: 'Разработчик' },
   { value: 'tester', label: 'Тестировщик' },
-  { value: 'lead', label: 'Тимлид' },
 ];
 
 function ProjectPage() {
@@ -29,8 +29,10 @@ function ProjectPage() {
     async function loadProject() {
       try {
         const [projectResponse, membersResponse] = await Promise.all([
-          fetch(`/api/v1/projects/${projectId}`, { signal: controller.signal }),
-          fetch(`/api/v1/projects/${projectId}/members`, {
+          apiFetch(`/api/v1/projects/${projectId}`, {
+            signal: controller.signal,
+          }),
+          apiFetch(`/api/v1/projects/${projectId}/members`, {
             signal: controller.signal,
           }),
         ]);
@@ -71,7 +73,7 @@ function ProjectPage() {
     setAdding(true);
 
     try {
-      const response = await fetch(`/api/v1/projects/${projectId}/members`, {
+      const response = await apiFetch(`/api/v1/projects/${projectId}/members`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, role: memberRole }),
