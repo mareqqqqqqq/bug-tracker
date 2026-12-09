@@ -49,19 +49,26 @@ async def list_projects(user: User = Depends(get_current_user),
     )
 
     stmt = (
-        select (
-        Project.id,
-        Project.name,
-        ProjectMember.role.label("my_role"),
-        members_count.label("members_count"),
-    )
+        select(
+            Project.id,
+            Project.name,
+            ProjectMember.role.label("my_role"),
+            members_count.label("members_count"),
+            open_bugs_count.label("open_bugs_count"),
+        )
         .join(ProjectMember, ProjectMember.project_id == Project.id)
         .where(ProjectMember.user_id == user.id)
         .order_by(Project.created_at.desc())
     )
     rows = (await db.execute(stmt)).all()
     return [
-        ProjectListItem(id=row.id, name=row.name, my_role=row.my_role, members_count=row.members_count)
+        ProjectListItem(
+            id=row.id,
+            name=row.name,
+            my_role=row.my_role,
+            members_count=row.members_count,
+            open_bugs_count=row.open_bugs_count,
+        )
         for row in rows
     ]
 
