@@ -9,6 +9,7 @@ import Select from '../components/Select/Select.jsx';
 import Textarea from '../components/Textarea/Textarea.jsx';
 import { priorityNames } from '../constants/bugs.js';
 import styles from './NewBugPage.module.css';
+import { getToday } from '../utils/formatDate.js';
 
 const priorityOptions = Object.entries(priorityNames).map(([value, label]) => ({
   value,
@@ -19,15 +20,6 @@ const descriptionPlaceholder =
   'Что происходит:\n\n' +
   'Шаги воспроизведения:\n1. ...\n2. ...\n\n' +
   'Ожидаемый результат:';
-
-function getToday() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, '0');
-  const day = String(today.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
 
 function NewBugForm({ projectId }) {
   const navigate = useNavigate();
