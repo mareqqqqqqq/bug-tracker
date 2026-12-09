@@ -162,3 +162,10 @@
 .fixLink:hover {
   text-decoration: underline;
 }
+
+.returnBadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--status-returned-bg);
+  color: var(--status-returned-text);
+}
