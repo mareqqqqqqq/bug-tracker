@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.backend.core.dependencies import get_project_member, require_project_role
 from app.backend.db import get_db
-from app.backend.models.bug import Bug
+from app.backend.models.bug import Bug, BugPriority, BugStatus
 from app.backend.models.project import Project, ProjectMember, ProjectRole
 from app.backend.models.user import User
 from app.backend.models.version import Version
@@ -18,8 +18,19 @@ from app.backend.models.comment import Comment
 from app.backend.schemas.bug import BugClose
 from datetime import date
 from app.backend.schemas.bug import BugPlan
+from typing import Literal
+from fastapi import Query
+from sqlalchemy import or_
+
 
 router = APIRouter(prefix="/projects/{project_id}/bugs", tags=["bugs"])
+
+BUG_SORTS = {
+    "-created_at": (Bug.created_at.desc(), Bug.id.desc()),
+    "created_at": (Bug.created_at.asc(), Bug.id.asc()),
+    "-priority": (Bug.priority.desc(), Bug.created_at.desc(), Bug.id.desc()),
+    "deadline": (Bug.deadline.asc().nulls_last(), Bug.created_at.desc(), Bug.id.desc()),
+}
 
 def field_error(field: str, message: str, value: object) -> RequestValidationError:
     return RequestValidationError([{
@@ -107,6 +118,12 @@ async def create_bug(
 @router.get("", response_model=list[BugListItem])
 async def list_bugs(
     project_id: int,
+    status_filter: Literal["open", "new", "in_progress", "review", "returned", "closed"] | None = Query(
+        default=None, alias="status"
+    ),
+    priority: BugPriority | None = None,
+    search: str | None = Query(default=None, max_length=200),
+    sort: Literal["-created_at", "created_at", "-priority", "deadline"] = "-created_at",
     member: ProjectMember = Depends(get_project_member),
     db: AsyncSession = Depends(get_db),
 ) -> list[BugListItem]:
@@ -114,8 +131,26 @@ async def list_bugs(
         select(Bug, User)
         .outerjoin(User, User.id == Bug.assignee_id)
         .where(Bug.project_id == project_id)
-        .order_by(Bug.created_at.desc(), Bug.id.desc())
     )
+
+    if status_filter == "open":
+        stmt = stmt.where(Bug.status != BugStatus.closed)
+    elif status_filter is not None:
+        stmt = stmt.where(Bug.status == BugStatus(status_filter))
+
+    if priority is not None:
+        stmt = stmt.where(Bug.priority == priority)
+
+    text = (search or "").strip()
+    if text:
+        conditions = [Bug.title.icontains(text, autoescape=True)]
+        number_text = text.removeprefix("#")
+        if number_text.isdigit() and len(number_text) <= 9:
+            conditions.append(Bug.number == int(number_text))
+        stmt = stmt.where(or_(*conditions))
+
+    stmt = stmt.order_by(*BUG_SORTS[sort])
+
     rows = (await db.execute(stmt)).all()
     return [
         BugListItem(
