@@ -11,9 +11,10 @@ import styles from './BugPage.module.css';
 import Input from '../components/Input/Input.jsx';
 import Select from '../components/Select/Select.jsx';
 import { priorityNames } from '../constants/bugs.js';
+import { apiFetch } from '../utils/apiFetch.js';
 
 async function fetchComments(projectId, bugId, signal) {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/v1/projects/${projectId}/bugs/${bugId}/comments`,
     { signal },
   );
@@ -115,8 +116,8 @@ function BugPage() {
 
       try {
         const [projectResponse, bugResponse] = await Promise.all([
-          fetch(projectUrl, options),
-          fetch(`${projectUrl}/bugs/${bugId}`, options),
+          apiFetch(projectUrl, options),
+          apiFetch(`${projectUrl}/bugs/${bugId}`, options),
         ]);
 
         if (projectResponse.status >= 500 || bugResponse.status >= 500) {
@@ -201,9 +202,12 @@ function BugPage() {
 
     async function loadCloseVersions() {
       try {
-        const response = await fetch(`/api/v1/projects/${projectId}/versions`, {
-          signal: controller.signal,
-        });
+        const response = await apiFetch(
+          `/api/v1/projects/${projectId}/versions`,
+          {
+            signal: controller.signal,
+          },
+        );
 
         if (!response.ok) {
           setVersionsError('Не удалось загрузить версии');
@@ -239,9 +243,12 @@ function BugPage() {
 
     async function loadDevelopers() {
       try {
-        const response = await fetch(`/api/v1/projects/${projectId}/members`, {
-          signal: controller.signal,
-        });
+        const response = await apiFetch(
+          `/api/v1/projects/${projectId}/members`,
+          {
+            signal: controller.signal,
+          },
+        );
 
         if (!response.ok) {
           setDevelopersError('Не удалось загрузить разработчиков');
@@ -272,7 +279,7 @@ function BugPage() {
     setTakeError('');
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/v1/projects/${projectId}/bugs/${bugId}/take`,
         { method: 'POST' },
       );
@@ -335,10 +342,6 @@ function BugPage() {
       errors.fix_url = 'Ссылка должна начинаться с https://';
     }
 
-    if (!description) {
-      errors.fix_description = 'Обязательное поле';
-    }
-
     setReviewErrors(errors);
 
     if (Object.keys(errors).length > 0) {
@@ -348,14 +351,14 @@ function BugPage() {
     setSubmittingReview(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/v1/projects/${projectId}/bugs/${bugId}/submit`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             fix_url: url,
-            fix_description: description,
+            fix_description: description || null,
           }),
         },
       );
@@ -450,7 +453,7 @@ function BugPage() {
     setClosing(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/v1/projects/${projectId}/bugs/${bugId}/close`,
         {
           method: 'POST',
@@ -511,14 +514,14 @@ function BugPage() {
     setReturnError('');
 
     if (!trimmedReason) {
-      setReasonError('Укажите что не работает');
+      setReasonError('Опишите, что не работает');
       return;
     }
 
     setReturning(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/v1/projects/${projectId}/bugs/${bugId}/return`,
         {
           method: 'POST',
@@ -554,7 +557,7 @@ function BugPage() {
           setReasonError(
             item.type === 'value_error'
               ? item.msg.replace('Value error, ', '')
-              : 'Укажите что не работает',
+              : 'Опишите, что не работает',
           );
         } else {
           setReturnError('Проверьте введённые данные');
@@ -625,7 +628,7 @@ function BugPage() {
     setPlanning(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/v1/projects/${projectId}/bugs/${bugId}`,
         {
           method: 'PATCH',
@@ -698,7 +701,7 @@ function BugPage() {
     setFormError('');
 
     if (!trimmedText) {
-      setTextError('Обязательное поле');
+      setTextError('Введите текст комментария');
       return;
     }
 
@@ -706,7 +709,7 @@ function BugPage() {
     setSending(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/v1/projects/${projectId}/bugs/${bugId}/comments`,
         {
           method: 'POST',
@@ -745,7 +748,7 @@ function BugPage() {
           setTextError(
             item.type === 'value_error'
               ? item.msg.replace('Value error, ', '')
-              : 'Обязательное поле',
+              : 'Введите текст комментария',
           );
         } else {
           setFormError('Проверьте введённые данные');
@@ -806,7 +809,7 @@ function BugPage() {
           <h1>
             #{bug.number} {bug.title}
           </h1>
-          {bug.status === 'returned' && (
+          {bug.status === 'returned' && isAssignee && (
             <Alert title="Баг возвращен на доработку">
               Причина в комментарии тестировщика
             </Alert>
@@ -936,8 +939,8 @@ function BugPage() {
                 <h2 className="text-h3">Отправить на проверку</h2>
 
                 <Input
-                  label="Ссылка на исправление *"
-                  placeholder="https://github.com/..."
+                  label="Ссылка на коммит или MR *"
+                  placeholder="https://..."
                   value={fixUrl}
                   onChange={(event) => setFixUrl(event.target.value)}
                   error={reviewErrors.fix_url}
@@ -945,7 +948,7 @@ function BugPage() {
                 />
 
                 <Textarea
-                  label="Что исправлено *"
+                  label="Пояснение"
                   placeholder="Что и как исправлено"
                   value={fixDescription}
                   onChange={(event) => setFixDescription(event.target.value)}
@@ -1165,6 +1168,18 @@ function BugPage() {
                 </Button>
               )}
             </div>
+          )}
+
+          {bug.status === 'returned' && project.my_role === 'tester' && (
+            <p className={`${styles.muted} text-m`}>
+              Баг возвращён разработчику.
+            </p>
+          )}
+
+          {bug.status === 'review' && isAssignee && (
+            <p className={`${styles.muted} text-m`}>
+              Исправление отправлено. Баг ждёт проверки тестировщиком
+            </p>
           )}
 
           <InfoRow label="Статус">

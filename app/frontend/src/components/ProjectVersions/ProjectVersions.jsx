@@ -4,6 +4,7 @@ import Alert from '../Alert/Alert.jsx';
 import Button from '../Button/Button.jsx';
 import Input from '../Input/Input.jsx';
 import styles from './ProjectVersions.module.css';
+import { apiFetch } from '../../utils/apiFetch.js';
 
 function getRequestError(status, fallback) {
   if (status >= 500) {
@@ -58,9 +59,12 @@ function VersionsContent({ projectId, isLead }) {
 
     async function loadVersions() {
       try {
-        const response = await fetch(`/api/v1/projects/${projectId}/versions`, {
-          signal: controller.signal,
-        });
+        const response = await apiFetch(
+          `/api/v1/projects/${projectId}/versions`,
+          {
+            signal: controller.signal,
+          },
+        );
 
         if (controller.signal.aborted) {
           return;
@@ -117,10 +121,6 @@ function VersionsContent({ projectId, isLead }) {
       validationErrors.name = 'Не длиннее 50 символов';
     }
 
-    if (!releasedAt) {
-      validationErrors.released_at = 'Укажите дату выпуска';
-    }
-
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
@@ -135,15 +135,18 @@ function VersionsContent({ projectId, isLead }) {
     setAdding(true);
 
     try {
-      const response = await fetch(`/api/v1/projects/${projectId}/versions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          name: name.trim(),
-          released_at: releasedAt,
-        }),
-      });
+      const response = await apiFetch(
+        `/api/v1/projects/${projectId}/versions`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            name: name.trim(),
+            released_at: releasedAt || null,
+          }),
+        },
+      );
 
       if (controller.signal.aborted) {
         return;
@@ -287,7 +290,7 @@ function VersionsContent({ projectId, isLead }) {
 
                 <div className={styles.dateField}>
                   <Input
-                    label="Дата выпуска *"
+                    label="Дата выпуска"
                     type="date"
                     value={releasedAt}
                     onChange={(event) => setReleasedAt(event.target.value)}

@@ -4,6 +4,7 @@ import Button from '../components/Button/Button.jsx';
 import Alert from '../components/Alert/Alert.jsx';
 import styles from './ProjectsPage.module.css';
 import { roleNames } from '../constants/roles.js';
+import { apiFetch } from '../utils/apiFetch.js';
 
 function ProjectsPage() {
   const [projects, setProjects] = useState(null);
@@ -15,7 +16,7 @@ function ProjectsPage() {
 
     async function loadProjects() {
       try {
-        const response = await fetch('/api/v1/projects', {
+        const response = await apiFetch('/api/v1/projects', {
           signal: controller.signal,
         });
         if (!response.ok) {

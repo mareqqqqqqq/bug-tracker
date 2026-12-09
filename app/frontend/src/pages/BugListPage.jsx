@@ -14,6 +14,7 @@ import Select from '../components/Select/Select.jsx';
 import { priorityNames, statusNames } from '../constants/bugs.js';
 import { formatDate } from '../utils/formatDate.js';
 import styles from './BugListPage.module.css';
+import { apiFetch } from '../utils/apiFetch.js';
 
 const statusOptions = [
   { value: 'open', label: 'Все незакрытые' },
@@ -48,6 +49,7 @@ function BugListPage() {
   const [sort, setSort] = useState('-created_at');
 
   const [bugs, setBugs] = useState(null);
+  const [isEmptyProject, setIsEmptyProject] = useState(false);
   const [bugsError, setBugsError] = useState('');
 
   const [createdBug, setCreatedBug] = useState(
@@ -65,7 +67,7 @@ function BugListPage() {
 
     async function loadProject() {
       try {
-        const response = await fetch(`/api/v1/projects/${projectId}`, {
+        const response = await apiFetch(`/api/v1/projects/${projectId}`, {
           signal: controller.signal,
         });
         if (response.status === 404 || response.status === 422) {
@@ -113,7 +115,7 @@ function BugListPage() {
       }
 
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/v1/projects/${projectId}/bugs?${params}`,
           { signal: controller.signal },
         );
@@ -121,8 +123,29 @@ function BugListPage() {
           setBugsError('Не удалось загрузить баги');
           return;
         }
+        const data = await response.json();
+        let emptyProject = false;
+
+        if (
+          data.length === 0 &&
+          status === 'open' &&
+          priority === 'all' &&
+          !search.trim()
+        ) {
+          const allResponse = await apiFetch(
+            `/api/v1/projects/${projectId}/bugs`,
+            { signal: controller.signal },
+          );
+
+          if (allResponse.ok) {
+            const allBugs = await allResponse.json();
+            emptyProject = allBugs.length === 0;
+          }
+        }
+
         setBugsError('');
-        setBugs(await response.json());
+        setBugs(data);
+        setIsEmptyProject(emptyProject);
       } catch {
         if (controller.signal.aborted) {
           return;
@@ -149,9 +172,7 @@ function BugListPage() {
     return null;
   }
 
-  const canCreate = project.my_role === 'tester' || project.my_role === 'lead';
-  const filterDefault = !search && status === 'open' && priority === 'all';
-  const isEmptyProject = bugs && bugs.length === 0 && filterDefault;
+  const canCreate = project.my_role === 'tester';
 
   function goToNewBug() {
     navigate(`/projects/${projectId}/bugs/new`);
