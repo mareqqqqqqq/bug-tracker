@@ -9,7 +9,7 @@ import Alert from '../components/Alert/Alert.jsx';
 const errorTexts = {
   name: 'Введите фамилию и имя',
   email: 'Неверный формат email',
-  password: 'От 8 до 72 символов',
+  password: 'От 8 до 72 символов, буквы и цифры',
 };
 
 function RegisterPage() {
@@ -51,8 +51,7 @@ function RegisterPage() {
         for (const item of data.detail) {
           const field = item.loc[1];
           if (field === 'password' && item.type === 'value_error') {
-            newErrors.password =
-              'Слишком длинный пароль: русская буква считается за 2 символа';
+            newErrors.password = item.msg.replace('Value error, ', '');
           } else if (errorTexts[field]) {
             newErrors[field] = errorTexts[field];
           }
