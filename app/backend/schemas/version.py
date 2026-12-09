@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 
 class VersionCreate(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)]
-    released_at: date
+    released_at: date | None = None
 
     @field_validator("name")
     @classmethod
@@ -23,4 +23,4 @@ class VersionOut(BaseModel):
 
     id: int
     name: str
-    released_at: date
+    released_at: date | None
