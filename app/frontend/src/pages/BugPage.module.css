@@ -169,3 +169,9 @@
   background: var(--status-returned-bg);
   color: var(--status-returned-text);
 }
+
+.planFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}

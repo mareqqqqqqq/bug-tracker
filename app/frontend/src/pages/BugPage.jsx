@@ -6,10 +6,11 @@ import Breadcrumbs from '../components/Breadcrumbs/Breadcrumbs.jsx';
 import Button from '../components/Button/Button.jsx';
 import FileChip from '../components/FileChip/FileChip.jsx';
 import Textarea from '../components/Textarea/Textarea.jsx';
-import { formatDate, formatDateTime } from '../utils/formatDate.js';
+import { formatDate, formatDateTime, getToday } from '../utils/formatDate.js';
 import styles from './BugPage.module.css';
 import Input from '../components/Input/Input.jsx';
 import Select from '../components/Select/Select.jsx';
+import { priorityNames } from '../constants/bugs.js';
 
 async function fetchComments(projectId, bugId, signal) {
   const response = await fetch(
@@ -68,6 +69,15 @@ function BugPage() {
   const [closeError, setCloseError] = useState('');
   const [closing, setClosing] = useState(false);
 
+  const [showPlanForm, setShowPlanForm] = useState(false);
+  const [developers, setDevelopers] = useState(null);
+  const [developersError, setDevelopersError] = useState('');
+  const [planPriority, setPlanPriority] = useState('');
+  const [planDeadline, setPlanDeadline] = useState('');
+  const [planAssigneeId, setPlanAssigneeId] = useState('');
+  const [planErrors, setPlanErrors] = useState({});
+  const [planning, setPlanning] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -96,6 +106,12 @@ function BugPage() {
       setFixedVersionError('');
       setCloseError('');
       setClosing(false);
+
+      setShowPlanForm(false);
+      setDevelopers(null);
+      setDevelopersError('');
+      setPlanErrors({});
+      setPlanning(false);
 
       try {
         const [projectResponse, bugResponse] = await Promise.all([
@@ -213,6 +229,37 @@ function BugPage() {
 
     return () => setRole(null);
   }, [project, setRole]);
+
+  useEffect(() => {
+    if (!showPlanForm) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function loadDevelopers() {
+      try {
+        const response = await fetch(`/api/v1/projects/${projectId}/members`, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          setDevelopersError('Не удалось загрузить разработчиков');
+          return;
+        }
+
+        const members = await response.json();
+        setDevelopers(members.filter((member) => member.role === 'developer'));
+      } catch {
+        if (!controller.signal.aborted) {
+          setDevelopersError('Не удалось загрузить разработчиков');
+        }
+      }
+    }
+
+    loadDevelopers();
+    return () => controller.abort();
+  }, [projectId, showPlanForm]);
 
   async function takeBug(event) {
     if (taking) {
@@ -534,6 +581,110 @@ function BugPage() {
     }
   }
 
+  function openPlanForm() {
+    setPlanPriority(bug.priority);
+    setPlanDeadline(bug.deadline ?? '');
+    setPlanAssigneeId(bug.assignee ? String(bug.assignee.id) : '');
+    setPlanErrors({});
+    setDevelopers(null);
+    setDevelopersError('');
+    setShowPlanForm(true);
+  }
+
+  async function planBug(event) {
+    event.preventDefault();
+
+    if (planning) {
+      return;
+    }
+
+    const errors = {};
+
+    if (!planPriority) {
+      errors.priority = 'Выберите приоритет';
+    }
+
+    if (
+      planDeadline &&
+      planDeadline !== bug.deadline &&
+      planDeadline < getToday()
+    ) {
+      errors.deadline = 'Дедлайн в прошлом';
+    }
+
+    if (!planAssigneeId && bug.assignee) {
+      errors.assignee_id = 'Выберите разработчика';
+    }
+
+    setPlanErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setPlanning(true);
+
+    try {
+      const response = await fetch(
+        `/api/v1/projects/${projectId}/bugs/${bugId}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            priority: planPriority,
+            deadline: planDeadline || null,
+            assignee_id: planAssigneeId ? Number(planAssigneeId) : null,
+          }),
+        },
+      );
+
+      if (response.status === 200) {
+        setBug(await response.json());
+        setShowPlanForm(false);
+        return;
+      }
+
+      if (response.status === 422) {
+        const data = await response.json();
+        const fieldErrors = {};
+        const details = Array.isArray(data.detail) ? data.detail : [];
+
+        for (const item of details) {
+          const field = item.loc?.[1];
+
+          if (['priority', 'deadline', 'assignee_id'].includes(field)) {
+            fieldErrors[field] =
+              item.type === 'value_error'
+                ? item.msg.replace('Value error, ', '')
+                : 'Некорректное значение';
+          }
+        }
+
+        if (Object.keys(fieldErrors).length === 0) {
+          fieldErrors.form = 'Изменения не сохранены, попробуйте ещё раз';
+        }
+
+        setPlanErrors(fieldErrors);
+        return;
+      }
+
+      if (response.status === 409) {
+        const data = await response.json();
+        setPlanErrors({ form: data.detail });
+      } else if (response.status === 403) {
+        setPlanErrors({ form: 'Недостаточно прав' });
+      } else if (response.status === 404) {
+        setPlanErrors({ form: 'Баг не найден' });
+      } else {
+        setPlanErrors({ form: 'Изменения не сохранены, попробуйте ещё раз' });
+      }
+    } catch {
+      setPlanErrors({ form: 'Изменения не сохранены, попробуйте ещё раз' });
+    } finally {
+      setPlanning(false);
+    }
+  }
+
   async function submitComment(event) {
     event.preventDefault();
 
@@ -634,9 +785,11 @@ function BugPage() {
 
   const isAssignee = bug.assignee?.id === user.id;
   const canTake = project.my_role === 'developer' && bug.status === 'new';
-  const canSubmit = (bug.status === 'in_progress' || bug.status === 'returned') && isAssignee;
+  const canSubmit =
+    (bug.status === 'in_progress' || bug.status === 'returned') && isAssignee;
   const canReturn = bug.status === 'review' && project.my_role === 'tester';
   const canClose = canReturn;
+  const canPlan = project.my_role === 'lead' && bug.status !== 'closed';
   return (
     <main className={styles.page}>
       <Breadcrumbs
@@ -708,6 +861,73 @@ function BugPage() {
             </section>
           )}
 
+          {canPlan && showPlanForm && (
+            <form className={styles.reviewForm} onSubmit={planBug} noValidate>
+              <h2 className="text-h3">Планирование</h2>
+
+              {planErrors.form && (
+                <Alert title="Ошибка.">{planErrors.form}</Alert>
+              )}
+              {developersError && <Alert title={developersError} />}
+              {developers?.length === 0 && (
+                <p className={`${styles.muted} text-s`}>
+                  В проекте пока нет разработчиков
+                </p>
+              )}
+
+              <div className={styles.planFields}>
+                <Select
+                  label="Приоритет"
+                  options={Object.entries(priorityNames).map(
+                    ([value, label]) => ({ value, label }),
+                  )}
+                  value={planPriority}
+                  onChange={(event) => {
+                    setPlanPriority(event.target.value);
+                    setPlanErrors({ ...planErrors, priority: '' });
+                  }}
+                  error={planErrors.priority}
+                  disabled={planning}
+                />
+
+                <Input
+                  label="Дедлайн"
+                  type="date"
+                  min={getToday()}
+                  value={planDeadline}
+                  onChange={(event) => {
+                    setPlanDeadline(event.target.value);
+                    setPlanErrors({ ...planErrors, deadline: '' });
+                  }}
+                  error={planErrors.deadline}
+                  disabled={planning}
+                />
+
+                <Select
+                  label="Ответственный"
+                  placeholder="Выберите разработчика"
+                  options={(developers ?? []).map((developer) => ({
+                    value: String(developer.user_id),
+                    label: developer.name,
+                  }))}
+                  value={planAssigneeId}
+                  onChange={(event) => {
+                    setPlanAssigneeId(event.target.value);
+                    setPlanErrors({ ...planErrors, assignee_id: '' });
+                  }}
+                  error={planErrors.assignee_id}
+                  disabled={planning || !developers}
+                />
+              </div>
+
+              <div className={styles.commentActions}>
+                <Button type="submit" disabled={planning}>
+                  Сохранить
+                </Button>
+              </div>
+            </form>
+          )}
+
           {canSubmit && showReviewForm && (
             <>
               {reviewErrors.form && <Alert title={reviewErrors.form} />}
@@ -751,7 +971,9 @@ function BugPage() {
 
                 {versionsError && <Alert title={versionsError} />}
                 {closeVersions?.length === 0 && (
-                  <p className={`${styles.muted} text-s`}>В проекте пока нет версий</p>
+                  <p className={`${styles.muted} text-s`}>
+                    В проекте пока нет версий
+                  </p>
                 )}
 
                 <Select
@@ -771,7 +993,10 @@ function BugPage() {
                 />
 
                 <div className={styles.commentActions}>
-                  <Button type="submit" disabled={closing || !closeVersions?.length}>
+                  <Button
+                    type="submit"
+                    disabled={closing || !closeVersions?.length}
+                  >
                     Закрыть баг
                   </Button>
                 </div>
@@ -882,8 +1107,18 @@ function BugPage() {
         </div>
 
         <aside className={styles.sidebar}>
-          {(canTake || canSubmit || canClose || canReturn) && (
+          {(canTake || canSubmit || canClose || canReturn || canPlan) && (
             <div className={styles.sidebarActions}>
+              {canPlan && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={openPlanForm}
+                  disabled={showPlanForm}
+                >
+                  Изменить
+                </Button>
+              )}
               {canTake && (
                 <Button type="button" onClick={takeBug} disabled={taking}>
                   Взять в работу
@@ -969,10 +1204,6 @@ function BugPage() {
             <span className="text-m">{formatDate(bug.created_at)}</span>
           </InfoRow>
 
-          <InfoRow label="Создан">
-            <span className="text-m">{formatDate(bug.created_at)}</span>
-          </InfoRow>
-
           {bug.status === 'closed' && bug.fixed_in_version && (
             <InfoRow label="Исправлен в версии">
               <span className="text-m">{bug.fixed_in_version.name}</span>
@@ -988,7 +1219,7 @@ function BugPage() {
           )}
         </aside>
       </div>
-    </main >
+    </main>
   );
 }
 
