@@ -1,0 +1,177 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 0 48px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 256px;
+  align-items: start;
+  gap: 32px;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card,
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--neutral-200);
+  border-radius: 12px;
+  background: var(--neutral-0);
+}
+
+.card {
+  gap: 24px;
+  padding: 24px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.description {
+  color: var(--neutral-700);
+  white-space: pre-wrap;
+}
+
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sidebar {
+  gap: 16px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+.infoRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.infoLabel,
+.muted {
+  color: var(--neutral-500);
+}
+
+.comments,
+.commentList {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.commentList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.commentAvatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--neutral-200);
+}
+
+.commentBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.commentHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+
+.commentDate {
+  color: var(--neutral-500);
+}
+
+.commentText {
+  margin: 0;
+  color: var(--neutral-700);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.commentForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--neutral-200);
+  border-radius: 12px;
+  background: var(--neutral-0);
+}
+
+.commentActions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.sidebarActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reviewForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--accent-600);
+  border-radius: 12px;
+  background: var(--neutral-0);
+}
+
+.fixLink {
+  color: var(--accent-600);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.fixLink:hover {
+  text-decoration: underline;
+}
+
+.returnBadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--status-returned-bg);
+  color: var(--status-returned-text);
+}
+
+.planFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}

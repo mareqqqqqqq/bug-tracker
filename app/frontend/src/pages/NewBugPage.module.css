@@ -1,0 +1,54 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: calc(100% - 32px);
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 0;
+}
+
+.hint {
+  margin: 0;
+  color: var(--neutral-500);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 32px;
+  border: 1px solid var(--neutral-200);
+  border-radius: 12px;
+  background: var(--neutral-0);
+}
+
+.card textarea {
+  min-height: 162px;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.versionField {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fieldHint {
+  margin: 0;
+  color: var(--neutral-500);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
